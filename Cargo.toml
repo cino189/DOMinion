@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dom-fighter-core",
+    "crates/dom-fighter-capture",
+    "crates/dom-fighter-native",
+]
+default-members = ["crates/dom-fighter-native"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["DOMinion Contributors"]
+
+[workspace.dependencies]
+anyhow = "1.0"
+base64 = "0.22"
+clap = { version = "4.6", features = ["derive"] }
+eframe = "0.37"
+egui = "0.37"
+glob = "0.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+url = "2.5"

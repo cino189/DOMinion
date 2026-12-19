@@ -1,0 +1,186 @@
+use crate::config::ObjectRole;
+use crate::fighter::{Department, FighterState, FighterStatus};
+use crate::input::RawInput;
+use crate::math::XorShift32;
+use crate::sim::RuntimeArenaObject;
+
+/// Rule-based arcade AI tailored to each corporate department archetype.
+#[derive(Debug, Clone)]
+pub struct AiController {
+    decision_cooldown: u8,
+    cached_input: RawInput,
+    pulse_buttons: RawInput,
+}
+
+impl Default for AiController {
+    fn default() -> Self {
+        Self {
+            decision_cooldown: 0,
+            cached_input: RawInput::default(),
+            pulse_buttons: RawInput::default(),
+        }
+    }
+}
+
+impl AiController {
+    pub fn next_input(
+        &mut self,
+        me: &FighterState,
+        opp: &FighterState,
+        objects: &[RuntimeArenaObject],
+        rng: &mut XorShift32,
+    ) -> RawInput {
+        if self.decision_cooldown > 0 {
+            self.decision_cooldown -= 1;
+            // Button presses only pulse on the decision tick so the 6-frame input buffer
+            // sees crisp rising edges instead of held buttons.
+            let mut out = self.cached_input;
+            out.light = false;
+            out.heavy = false;
+            out.special = false;
+            out.grab = false;
+            out.up = false;
+            return out;
+        }
+
+        self.decision_cooldown = 5 + (rng.next_u32() % 6) as u8;
+        let mut input = RawInput::default();
+
+        let dx = opp.pos.x - me.pos.x;
+        let dy = opp.pos.y - me.pos.y;
+        let dist_x = dx.abs();
+        let toward_right = dx > 0.0;
+
+        // Defensive reaction: block or parry when opponent is attacking up close!
+        let opp_attacking = matches!(opp.status, FighterStatus::Attack { .. });
+        if opp_attacking && dist_x < 145.0 && rng.next_f32() < 0.68 {
+            if me.department == Department::HrLegal && rng.next_f32() < 0.55 {
+                input.special = true; // Policy Freeze parry!
+            } else {
+                // Hold away to block
+                if toward_right {
+                    input.left = true;
+                } else {
+                    input.right = true;
+                }
+            }
+            self.cached_input = input;
+            self.pulse_buttons = input;
+            return input;
+        }
+
+        // If holding a grabbed UI prop, throw it toward opponent!
+        if me.held_prop_id.is_some() && dist_x > 90.0 {
+            if toward_right {
+                input.right = true;
+            } else {
+                input.left = true;
+            }
+            input.grab = true;
+            self.cached_input = input;
+            return input;
+        }
+
+        // Opportunistically grab nearby UI projectile ammo (histogram bars / buttons)!
+        if me.held_prop_id.is_none() && dist_x > 130.0 && rng.next_f32() < 0.35 {
+            let body = me.body_rect().expand(36.0);
+            let near_ammo = objects.iter().any(|o| {
+                o.intact
+                    && (o.data.role == ObjectRole::ProjectileAmmo || o.data.physics.detach_on_grab)
+                    && o.data.rect.intersects(body)
+            });
+            if near_ammo {
+                input.grab = true;
+                self.cached_input = input;
+                return input;
+            }
+        }
+
+        // Preferred spacing by archetype
+        let preferred_range = match me.department {
+            Department::Engineering => 68.0,
+            Department::Sales => 64.0,
+            Department::Finance => 230.0,
+            Department::HrLegal => 165.0,
+        };
+
+        if dist_x > preferred_range + 28.0 {
+            if toward_right {
+                input.right = true;
+            } else {
+                input.left = true;
+            }
+            // Jump onto dashboard platforms or toward elevated opponent
+            if me.grounded && (dy < -55.0 || rng.next_f32() < 0.12) {
+                input.up = true;
+            }
+        } else if dist_x < preferred_range - 50.0
+            && matches!(me.department, Department::Finance | Department::HrLegal)
+        {
+            // Zoners backstep to create space
+            if toward_right {
+                input.left = true;
+            } else {
+                input.right = true;
+            }
+        }
+
+        // Offensive move selection
+        let roll = rng.next_f32();
+        match me.department {
+            Department::Engineering => {
+                if dist_x < 85.0 {
+                    if roll < 0.50 {
+                        input.light = true;
+                    } else if roll < 0.80 {
+                        input.heavy = true;
+                    } else {
+                        input.special = true; // Hotfix Firewall
+                    }
+                } else if dist_x < 220.0 && roll < 0.22 {
+                    input.special = true;
+                }
+            }
+            Department::Finance => {
+                if dist_x > 135.0 && roll < 0.55 {
+                    input.special = true; // Throw <td> cell
+                } else if dist_x < 130.0 {
+                    if roll < 0.55 {
+                        input.heavy = true; // Q4 Audit Slam shockwave
+                    } else {
+                        input.light = true;
+                    }
+                }
+            }
+            Department::Sales => {
+                if dist_x < 92.0 {
+                    if roll < 0.45 {
+                        input.special = true; // Close the Deal command grab!
+                    } else if roll < 0.75 {
+                        input.light = true;
+                    } else {
+                        input.heavy = true;
+                    }
+                }
+            }
+            Department::HrLegal => {
+                if dist_x > 130.0 && roll < 0.48 {
+                    // Hold down/back + special throws REDACTED bar
+                    input.down = true;
+                    input.special = true;
+                } else if dist_x < 95.0 {
+                    if roll < 0.40 {
+                        input.light = true;
+                    } else if roll < 0.72 {
+                        input.heavy = true;
+                    } else {
+                        input.special = true; // Policy Freeze stance
+                    }
+                }
+            }
+        }
+
+        self.cached_input = input;
+        input
+    }
+}

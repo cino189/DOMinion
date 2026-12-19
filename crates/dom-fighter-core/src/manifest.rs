@@ -1,0 +1,161 @@
+use crate::config::{ElementMapping, InteractionRules, ObjectRole, PhysicsRule};
+use crate::math::Rect;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StageSource {
+    SnapshotBundle { bundle_dir: String },
+    LiveDom { origin_url: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectPhysics {
+    pub solid: bool,
+    pub one_way_top: bool,
+    pub destructible: bool,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub mass: f32,
+    pub detach_on_grab: bool,
+    pub shatter_on_break: bool,
+}
+
+impl From<&PhysicsRule> for ObjectPhysics {
+    fn from(rule: &PhysicsRule) -> Self {
+        let max_hp = rule.hp.unwrap_or(if rule.destructible { 100.0 } else { 9999.0 });
+        Self {
+            solid: rule.solid,
+            one_way_top: rule.one_way_top,
+            destructible: rule.destructible || rule.hp.is_some(),
+            hp: max_hp,
+            max_hp,
+            mass: rule.mass.max(0.2),
+            detach_on_grab: rule.detach_on_grab,
+            shatter_on_break: rule.shatter_on_break,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectInteractions {
+    pub dust_on_land: bool,
+    pub heavy_hit_shake: f32,
+    pub heavy_hit_hp_damage: f32,
+    pub grab_action: String,
+    pub character_affinity: Vec<String>,
+    pub throw_damage: f32,
+    pub throw_knockback: f32,
+    pub throw_spin: bool,
+    pub smash_fragments: u32,
+    pub smash_stun_ms: u32,
+}
+
+impl From<&InteractionRules> for ObjectInteractions {
+    fn from(rules: &InteractionRules) -> Self {
+        let dust_on_land = rules.on_land.as_ref().map(|r| r.dust).unwrap_or(true);
+        let (heavy_hit_shake, heavy_hit_hp_damage) = rules
+            .on_heavy_hit
+            .as_ref()
+            .map(|r| (r.screen_shake, r.hp_damage))
+            .unwrap_or((4.0, 25.0));
+        let (grab_action, character_affinity) = rules
+            .on_grab
+            .as_ref()
+            .map(|r| (r.action.clone(), r.character_affinity.clone()))
+            .unwrap_or_else(|| ("grab_prop".to_string(), Vec::new()));
+        let (throw_damage, throw_knockback, throw_spin) = rules
+            .on_throw
+            .as_ref()
+            .map(|r| (r.damage, r.knockback, r.spin))
+            .unwrap_or((20.0, 400.0, true));
+        let (smash_fragments, smash_stun_ms) = rules
+            .on_smash
+            .as_ref()
+            .map(|r| (r.spawn_fragments, r.stun_ms))
+            .unwrap_or((6, 200));
+
+        Self {
+            dust_on_land,
+            heavy_hit_shake,
+            heavy_hit_hp_damage: if heavy_hit_hp_damage > 0.0 {
+                heavy_hit_hp_damage
+            } else {
+                25.0
+            },
+            grab_action,
+            character_affinity,
+            throw_damage,
+            throw_knockback,
+            throw_spin,
+            smash_fragments,
+            smash_stun_ms,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArenaObject {
+    pub id: u32,
+    pub mapping_id: String,
+    pub role: ObjectRole,
+    pub rect: Rect,
+    #[serde(default)]
+    pub sprite_path: Option<String>,
+    #[serde(default)]
+    pub dom_selector_ref: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+    pub physics: ObjectPhysics,
+    pub interactions: ObjectInteractions,
+}
+
+impl ArenaObject {
+    pub fn from_mapping(
+        id: u32,
+        mapping: &ElementMapping,
+        rect: Rect,
+        sprite_path: Option<String>,
+        dom_selector_ref: Option<String>,
+        label: Option<String>,
+    ) -> Self {
+        Self {
+            id,
+            mapping_id: mapping.id.clone(),
+            role: mapping.role,
+            rect,
+            sprite_path,
+            dom_selector_ref,
+            label,
+            physics: ObjectPhysics::from(&mapping.physics),
+            interactions: ObjectInteractions::from(&mapping.interactions),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StageManifest {
+    pub title: String,
+    pub source_url: String,
+    pub viewport_width: f32,
+    pub viewport_height: f32,
+    #[serde(default = "default_dpr")]
+    pub device_pixel_ratio: f32,
+    pub floor_y: f32,
+    pub background_path: String,
+    pub objects: Vec<ArenaObject>,
+}
+
+const fn default_dpr() -> f32 {
+    1.0
+}
+
+impl StageManifest {
+    pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
+    pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(self)
+    }
+}
