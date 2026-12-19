@@ -166,7 +166,8 @@ impl StageManifest {
     }
 
     /// Uniformly scales oversized viewport & DOM rect coordinates into the reference
-    /// arcade coordinate space while leaving high-DPI background/sprite textures untouched.
+    /// arcade coordinate space while leaving high-DPI background/sprite textures untouched,
+    /// and ensures card/panel-sized UI elements provide one-way top platform ledges.
     pub fn normalized_for_gameplay(mut self) -> Self {
         let vw = self.viewport_width.max(320.0);
         let vh = self.viewport_height.max(240.0);
@@ -187,6 +188,23 @@ impl StageManifest {
                 );
             }
         }
+
+        let eff_floor = self
+            .floor_y
+            .clamp(self.viewport_height * 0.45, self.viewport_height - 16.0);
+        for obj in &mut self.objects {
+            // Card/tile-sized UI elements (e.g., clickable module cards matched by `button`)
+            // act as jumpable one-way platforms while intact, even if also grabbable/throwable.
+            let is_card_sized = obj.rect.w >= 72.0
+                && obj.rect.h >= 44.0
+                && obj.rect.y >= 48.0
+                && obj.rect.y <= eff_floor - 36.0;
+            if is_card_sized && !obj.physics.solid {
+                obj.physics.solid = true;
+                obj.physics.one_way_top = true;
+            }
+        }
+
         self
     }
 }

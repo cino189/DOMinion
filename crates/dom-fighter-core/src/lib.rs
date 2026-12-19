@@ -297,4 +297,177 @@ mod tests {
         assert!(state.effective_floor_y() < state.manifest.viewport_height);
         assert!(state.objects[0].data.rect.y < 320.0);
     }
+
+    #[test]
+    fn grounded_hits_firewalls_and_parries_never_cause_zero_gravity_floating() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Engineering,
+            Department::HrLegal,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(500.0, floor_y);
+        state.fighters[1].pos = Vec2::new(548.0, floor_y);
+
+        // 1. Grounded Light jab (knockback.y = -40) must NEVER float defender upward without gravity
+        state.tick(
+            RawInput {
+                light: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..90 {
+            state.tick(RawInput::default(), RawInput::default());
+            assert!(state.fighters[1].pos.y >= 40.0 && state.fighters[1].pos.y <= floor_y + 0.5);
+        }
+        assert!(state.fighters[1].grounded);
+        assert!((state.fighters[1].pos.y - floor_y).abs() < 0.5);
+        assert_eq!(state.fighters[1].vel.y, 0.0);
+
+        // 2. Engineering Hotfix Firewall zap (upward pop) must apply gravity & land back on floor
+        state.fighters[0].pos = Vec2::new(500.0, floor_y);
+        state.fighters[1].pos = Vec2::new(552.0, floor_y);
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..110 {
+            state.tick(RawInput::default(), RawInput::default());
+            assert!(state.fighters[1].pos.y >= 40.0);
+        }
+        assert!(state.fighters[1].grounded);
+        assert!((state.fighters[1].pos.y - floor_y).abs() < 0.5);
+
+        // 3. Even a synthetic corrupted state (`grounded = true` with `vel.y = -200`) self-heals
+        state.fighters[1].grounded = true;
+        state.fighters[1].vel.y = -200.0;
+        for _ in 0..90 {
+            state.tick(RawInput::default(), RawInput::default());
+            assert!(state.fighters[1].pos.y >= 40.0);
+        }
+        assert!(state.fighters[1].grounded);
+        assert!((state.fighters[1].pos.y - floor_y).abs() < 0.5);
+    }
+
+    #[test]
+    fn fighter_jumps_and_double_jumps_onto_4k_vortex_table_and_cards() {
+        let cfg = MappingConfig::default_heuristic();
+        let button_mapping = &cfg.mappings[3]; // ProjectileAmmo (`solid: false` initially)
+        let table_mapping = &cfg.mappings[4];
+
+        let vortex_like = StageManifest {
+            title: "Vortex 4K Arena".to_string(),
+            source_url: "https://vortex.example/pages/mine-home".to_string(),
+            viewport_width: 3072.0,
+            viewport_height: 1610.0,
+            device_pixel_ratio: 1.25,
+            floor_y: 1588.0,
+            background_path: "background.png".to_string(),
+            objects: vec![
+                // Card-sized button at y=684.5 (like `button.btn-group-button` in Vortex Quant)
+                ArenaObject::from_mapping(
+                    18,
+                    button_mapping,
+                    Rect::new(476.95, 684.5, 206.9, 231.1),
+                    None,
+                    None,
+                    Some("Mine plan".to_string()),
+                ),
+                // Main data table at y=997.6
+                ArenaObject::from_mapping(
+                    41,
+                    table_mapping,
+                    Rect::new(900.0, 997.6, 1200.0, 612.4),
+                    None,
+                    None,
+                    Some("What is published".to_string()),
+                ),
+            ],
+        };
+
+        let mut state = MatchState::new(
+            vortex_like,
+            Department::Engineering,
+            Department::Finance,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+
+        // Card-sized button (id 18) was auto-promoted to a solid one-way platform
+        assert!(state.objects[0].data.physics.solid);
+        assert!(state.objects[0].data.physics.one_way_top);
+
+        let floor_y = state.effective_floor_y();
+
+        // 1. Single jump from the floor lands on the Vortex data table (id 41)!
+        let table_center_x = state.objects[1].data.rect.center().x;
+        state.fighters[0].pos = Vec2::new(table_center_x, floor_y);
+        state.tick(
+            RawInput {
+                up: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..75 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[0].grounded);
+        assert_eq!(state.fighters[0].standing_on_object, Some(41));
+
+        // 2. Double-tap Down (`S`, release, `S`) drops back down to the floor!
+        state.tick(
+            RawInput {
+                down: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        state.tick(RawInput::default(), RawInput::default());
+        state.tick(
+            RawInput {
+                down: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..70 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[0].grounded);
+        assert_eq!(state.fighters[0].standing_on_object, None);
+
+        // 3. Double jump from the floor lands right on top of the upper module card (id 18)!
+        let card_center_x = state.objects[0].data.rect.center().x;
+        state.fighters[0].pos = Vec2::new(card_center_x, floor_y);
+        state.tick(
+            RawInput {
+                up: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..24 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        // Trigger second jump near apex
+        state.tick(
+            RawInput {
+                up: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..75 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[0].grounded);
+        assert_eq!(state.fighters[0].standing_on_object, Some(18));
+    }
 }

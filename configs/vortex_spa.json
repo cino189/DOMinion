@@ -11,7 +11,7 @@
   "mappings": [
     {
       "id": "vortex-kpi-cards",
-      "selector": ".kpi-card, button.btn-group-button, [data-slot='card'], [data-testid*='kpi'], [data-testid*='metric'], [data-testid*='card'], .MuiCard-root, .ant-card, [class*='Card'], [class*='Widget'], [class*='Tile']",
+      "selector": ".kpi-card, button.btn-group-button, [data-slot='card'], a[href][class*='rounded-'], [class*='bg-card'], div[class*='rounded-xl'][class*='border'], div[class*='rounded-lg'][class*='border'], [data-testid*='kpi'], [data-testid*='metric'], [data-testid*='card'], .MuiCard-root, .ant-card, [class*='Card'], [class*='Widget'], [class*='Tile']",
       "role": "platform",
       "physics": {
         "solid": true,

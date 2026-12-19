@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub const FIXED_HZ: f32 = 60.0;
 pub const FIXED_DT: f32 = 1.0 / FIXED_HZ;
-pub const GRAVITY: f32 = 1880.0;
+pub const GRAVITY: f32 = 1720.0;
 pub const ROUNDS_TO_WIN: u8 = 2;
 pub const ROUND_TIME_SECONDS: u32 = 99;
 
@@ -550,58 +550,83 @@ impl MatchState {
                 started_action = true;
             }
 
-            if !started_action && self.fighters[slot].can_act() {
+            if !started_action && (self.fighters[slot].can_act() || can_cancel_dash) {
                 if self.fighters[slot].grounded
                     && self.buffers[slot].consume(BufferedAction::DropPlatform)
                 {
                     if self.fighters[slot].standing_on_object.is_some() {
+                        if can_cancel_dash {
+                            self.fighters[slot].status = FighterStatus::Idle;
+                        }
                         self.fighters[slot].drop_through_frames = 14;
                         self.fighters[slot].grounded = false;
                         self.fighters[slot].standing_on_object = None;
                         self.fighters[slot].pos.y += 4.0;
                     }
-                } else if self.fighters[slot].grounded
+                } else if (self.fighters[slot].grounded || self.fighters[slot].air_jumps_left > 0)
                     && self.buffers[slot].consume(BufferedAction::Jump)
                 {
-                    self.fighters[slot].vel.y = -stats.jump_speed;
-                    self.fighters[slot].grounded = false;
-                    self.fighters[slot].standing_on_object = None;
-                    let foot = self.fighters[slot].pos;
-                    self.spawn_dust(foot, 5);
-                } else if self.fighters[slot].grounded
-                    && self.buffers[slot].consume(BufferedAction::DashLeft)
-                {
-                    self.fighters[slot].status = FighterStatus::Dash {
-                        frames_left: 11,
-                        dir: -1.0,
-                    };
-                    let foot = self.fighters[slot].pos;
-                    self.spawn_dust(foot, 4);
-                } else if self.fighters[slot].grounded
-                    && self.buffers[slot].consume(BufferedAction::DashRight)
-                {
-                    self.fighters[slot].status = FighterStatus::Dash {
-                        frames_left: 11,
-                        dir: 1.0,
-                    };
-                    let foot = self.fighters[slot].pos;
-                    self.spawn_dust(foot, 4);
-                } else {
-                    let axis = raw.axis_x();
-                    if self.fighters[slot].grounded && raw.down && axis == 0.0 {
-                        self.fighters[slot].vel.x = 0.0;
-                        self.fighters[slot].status = FighterStatus::Crouch;
-                    } else if axis != 0.0 {
-                        self.fighters[slot].vel.x = axis * stats.walk_speed;
-                        if self.fighters[slot].grounded {
-                            self.fighters[slot].status = FighterStatus::Walk;
-                        }
+                    if can_cancel_dash {
+                        self.fighters[slot].status = FighterStatus::Idle;
+                    }
+                    if self.fighters[slot].grounded {
+                        self.fighters[slot].vel.y = -stats.jump_speed;
+                        self.fighters[slot].grounded = false;
+                        self.fighters[slot].standing_on_object = None;
+                        self.fighters[slot].air_jumps_left = 1;
+                        let foot = self.fighters[slot].pos;
+                        self.spawn_dust(foot, 5);
                     } else {
-                        if self.fighters[slot].grounded {
+                        self.fighters[slot].air_jumps_left -= 1;
+                        self.fighters[slot].vel.y = -stats.jump_speed * 0.88;
+                        let axis = raw.axis_x();
+                        if axis != 0.0 {
+                            self.fighters[slot].vel.x = axis * stats.walk_speed * 1.05;
+                        }
+                        let foot = self.fighters[slot].pos;
+                        self.spawn_dust(foot, 6);
+                    }
+                } else if self.fighters[slot].can_act() {
+                    if self.fighters[slot].grounded
+                        && self.buffers[slot].consume(BufferedAction::DashLeft)
+                    {
+                        self.fighters[slot].status = FighterStatus::Dash {
+                            frames_left: 11,
+                            dir: -1.0,
+                        };
+                        let foot = self.fighters[slot].pos;
+                        self.spawn_dust(foot, 4);
+                    } else if self.fighters[slot].grounded
+                        && self.buffers[slot].consume(BufferedAction::DashRight)
+                    {
+                        self.fighters[slot].status = FighterStatus::Dash {
+                            frames_left: 11,
+                            dir: 1.0,
+                        };
+                        let foot = self.fighters[slot].pos;
+                        self.spawn_dust(foot, 4);
+                    } else {
+                        let axis = raw.axis_x();
+                        if self.fighters[slot].grounded && raw.down && axis == 0.0 {
+                            self.fighters[slot].vel.x = 0.0;
+                            self.fighters[slot].status = FighterStatus::Crouch;
+                        } else if axis != 0.0 {
+                            if self.fighters[slot].grounded {
+                                self.fighters[slot].vel.x = axis * stats.walk_speed;
+                                self.fighters[slot].status = FighterStatus::Walk;
+                            } else {
+                                // Smooth air control while preserving faster dash-jump momentum
+                                let target_vx = axis * stats.walk_speed;
+                                if self.fighters[slot].vel.x * axis < stats.walk_speed {
+                                    self.fighters[slot].vel.x =
+                                        self.fighters[slot].vel.x * 0.72 + target_vx * 0.28;
+                                }
+                            }
+                        } else if self.fighters[slot].grounded {
                             self.fighters[slot].vel.x = 0.0;
                             self.fighters[slot].status = FighterStatus::Idle;
                         } else {
-                            self.fighters[slot].vel.x *= 0.94;
+                            self.fighters[slot].vel.x *= 0.96;
                         }
                     }
                 }
@@ -854,9 +879,17 @@ impl MatchState {
     }
 
     fn apply_fighter_kinematics(&mut self, slot: usize) {
+        let was_grounded_at_start = self.fighters[slot].grounded;
         let prev_y = self.fighters[slot].pos.y;
         let stats = self.fighters[slot].department.stats();
         let half_w = stats.width * 0.5;
+        let floor_y = self.effective_floor_y();
+
+        // Physical invariant: upward vertical velocity can NEVER coexist with `grounded = true`.
+        if self.fighters[slot].vel.y < -0.5 {
+            self.fighters[slot].grounded = false;
+            self.fighters[slot].standing_on_object = None;
+        }
 
         // Apply friction during hitstun/blockstun/knockdown on ground
         if self.fighters[slot].grounded
@@ -871,31 +904,46 @@ impl MatchState {
             self.fighters[slot].vel.x *= 0.84;
         }
 
-        // Check if current supporting platform broke orfighter walked off its edge
-        if let Some(stand_id) = self.fighters[slot].standing_on_object {
-            let still_supported = self.objects.iter().any(|o| {
-                o.data.id == stand_id
-                    && o.intact
-                    && o.data.physics.solid
-                    && (self.fighters[slot].pos.x + half_w * 0.65) > o.data.rect.left()
-                    && (self.fighters[slot].pos.x - half_w * 0.65) < o.data.rect.right()
-            });
-            if !still_supported {
+        // Verify current supporting surface (platform or main floor) is still underneath the fighter
+        if self.fighters[slot].grounded {
+            if let Some(stand_id) = self.fighters[slot].standing_on_object {
+                let still_supported = self.objects.iter().any(|o| {
+                    o.data.id == stand_id
+                        && o.intact
+                        && o.data.physics.solid
+                        && (self.fighters[slot].pos.x + half_w * 0.65) > o.data.rect.left()
+                        && (self.fighters[slot].pos.x - half_w * 0.65) < o.data.rect.right()
+                        && (self.fighters[slot].pos.y - o.data.rect.top()).abs() <= 3.0
+                });
+                if !still_supported {
+                    self.fighters[slot].grounded = false;
+                    self.fighters[slot].standing_on_object = None;
+                }
+            } else if (self.fighters[slot].pos.y - floor_y).abs() > 3.0 {
                 self.fighters[slot].grounded = false;
-                self.fighters[slot].standing_on_object = None;
             }
         }
 
-        if !self.fighters[slot].grounded {
+        if self.fighters[slot].grounded {
+            self.fighters[slot].vel.y = 0.0;
+        } else {
             self.fighters[slot].vel.y += GRAVITY * FIXED_DT;
         }
 
         self.fighters[slot].pos += self.fighters[slot].vel * FIXED_DT;
 
-        // Clamp horizontal arena boundaries
+        // Clamp horizontal arena boundaries & top ceiling so fighters can never fly off-screen
         let min_x = half_w + 16.0;
         let max_x = (self.manifest.viewport_width - half_w - 16.0).max(min_x + 40.0);
         self.fighters[slot].pos.x = self.fighters[slot].pos.x.clamp(min_x, max_x);
+
+        let min_y = (stats.height * 0.55).min(48.0);
+        if self.fighters[slot].pos.y < min_y {
+            self.fighters[slot].pos.y = min_y;
+            if self.fighters[slot].vel.y < 0.0 {
+                self.fighters[slot].vel.y = 0.0;
+            }
+        }
 
         // One-way platform top landing when descending
         let new_y = self.fighters[slot].pos.y;
@@ -910,7 +958,7 @@ impl MatchState {
                 let r = obj.data.rect;
                 let within_x = (fx + half_w * 0.65) > r.left() && (fx - half_w * 0.65) < r.right();
                 if within_x
-                    && prev_y <= r.top() + 8.0
+                    && prev_y <= r.top() + 10.0
                     && new_y >= r.top()
                     && landed_on.map(|(_, top_y, _)| r.top() < top_y).unwrap_or(true)
                 {
@@ -919,15 +967,14 @@ impl MatchState {
             }
         }
 
-        let floor_y = self.effective_floor_y();
         if let Some((obj_id, plat_y, dust)) = landed_on {
             if plat_y <= floor_y {
-                let was_airborne = !self.fighters[slot].grounded;
                 self.fighters[slot].pos.y = plat_y;
                 self.fighters[slot].vel.y = 0.0;
                 self.fighters[slot].grounded = true;
+                self.fighters[slot].air_jumps_left = 1;
                 self.fighters[slot].standing_on_object = Some(obj_id);
-                if was_airborne && dust {
+                if !was_grounded_at_start && dust {
                     self.spawn_dust(Vec2::new(fx, plat_y), 5);
                 }
                 return;
@@ -936,12 +983,12 @@ impl MatchState {
 
         // Main arena floor collision
         if self.fighters[slot].pos.y >= floor_y {
-            let was_airborne = !self.fighters[slot].grounded;
             self.fighters[slot].pos.y = floor_y;
             self.fighters[slot].vel.y = 0.0;
             self.fighters[slot].grounded = true;
+            self.fighters[slot].air_jumps_left = 1;
             self.fighters[slot].standing_on_object = None;
-            if was_airborne {
+            if !was_grounded_at_start {
                 self.spawn_dust(Vec2::new(fx, floor_y), 6);
             }
         }
@@ -1020,6 +1067,8 @@ impl MatchState {
             self.fighters[defender].meter = (self.fighters[defender].meter + 25.0).min(100.0);
             self.fighters[attacker].status = FighterStatus::Hitstun { frames_left: 36 };
             self.fighters[attacker].vel = Vec2::new(-hb.knockback.x * 0.55, -110.0);
+            self.fighters[attacker].grounded = false;
+            self.fighters[attacker].standing_on_object = None;
             self.fighters[attacker].hp = (self.fighters[attacker].hp - 38.0).max(0.0);
             self.hitstop_frames = 12;
             self.screen_shake = self.screen_shake.max(8.0);
@@ -1091,10 +1140,12 @@ impl MatchState {
         self.fighters[defender].meter =
             (self.fighters[defender].meter + 10.0 * def_stats.damage_taken_meter_mult).min(100.0);
 
-        self.fighters[defender].vel = hb.knockback;
-        if hb.knockback.y < -80.0 {
+        if hb.knockback.y < -80.0 || !self.fighters[defender].grounded {
+            self.fighters[defender].vel = hb.knockback;
             self.fighters[defender].grounded = false;
             self.fighters[defender].standing_on_object = None;
+        } else {
+            self.fighters[defender].vel = Vec2::new(hb.knockback.x, 0.0);
         }
 
         if self.fighters[defender].hp <= 0.0 || hb.knockdown {
@@ -1143,6 +1194,8 @@ impl MatchState {
         for (enemy_slot, pt, dir) in zaps {
             self.fighters[enemy_slot].hp = (self.fighters[enemy_slot].hp - 26.0).max(0.0);
             self.fighters[enemy_slot].vel = Vec2::new(dir * 260.0, -90.0);
+            self.fighters[enemy_slot].grounded = false;
+            self.fighters[enemy_slot].standing_on_object = None;
             self.fighters[enemy_slot].status = FighterStatus::Hitstun { frames_left: 14 };
             self.spawn_sparks(pt, ParticleKind::BlockSpark, 9);
             self.spawn_callout(pt, "403 FORBIDDEN", [80, 235, 255, 255]);

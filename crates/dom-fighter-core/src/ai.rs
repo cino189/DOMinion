@@ -100,10 +100,19 @@ impl AiController {
             } else {
                 input.left = true;
             }
-            // Jump onto dashboard platforms or toward elevated opponent
-            if me.grounded && (dy < -55.0 || rng.next_f32() < 0.12) {
+            // Jump or double-jump onto dashboard platforms / toward elevated opponent
+            let should_ground_jump = me.grounded && (dy < -55.0 || rng.next_f32() < 0.14);
+            let should_air_jump =
+                !me.grounded && me.air_jumps_left > 0 && me.vel.y > -60.0 && dy < -75.0;
+            if should_ground_jump || should_air_jump {
                 input.up = true;
             }
+        } else if me.grounded && me.standing_on_object.is_some() && dy > 75.0 && rng.next_f32() < 0.65 {
+            // Drop down through one-way platform when opponent is fighting below
+            input.down = true;
+            input.up = true;
+        } else if !me.grounded && me.air_jumps_left > 0 && me.vel.y > -60.0 && dy < -95.0 {
+            input.up = true;
         } else if dist_x < preferred_range - 50.0
             && matches!(me.department, Department::Finance | Department::HrLegal)
         {

@@ -49,6 +49,7 @@ pub struct InputBuffer {
     entries: Vec<BufferedEntry>,
     last_left_tap_timer: u8,
     last_right_tap_timer: u8,
+    last_down_tap_timer: u8,
 }
 
 impl Default for InputBuffer {
@@ -58,6 +59,7 @@ impl Default for InputBuffer {
             entries: Vec::with_capacity(8),
             last_left_tap_timer: 0,
             last_right_tap_timer: 0,
+            last_down_tap_timer: 0,
         }
     }
 }
@@ -67,6 +69,7 @@ impl InputBuffer {
         self.entries.clear();
         self.last_left_tap_timer = 0;
         self.last_right_tap_timer = 0;
+        self.last_down_tap_timer = 0;
     }
 
     pub fn push_frame(&mut self, current: RawInput) {
@@ -78,6 +81,7 @@ impl InputBuffer {
 
         self.last_left_tap_timer = self.last_left_tap_timer.saturating_sub(1);
         self.last_right_tap_timer = self.last_right_tap_timer.saturating_sub(1);
+        self.last_down_tap_timer = self.last_down_tap_timer.saturating_sub(1);
 
         // Double-tap dash detection (within 14 frames).
         if current.left && !self.prev.left {
@@ -95,6 +99,16 @@ impl InputBuffer {
                 self.last_right_tap_timer = 0;
             } else {
                 self.last_right_tap_timer = 14;
+            }
+        }
+
+        // Double-tap Down (S+S / Down+Down within 16 frames) drops through one-way platforms.
+        if current.down && !self.prev.down {
+            if self.last_down_tap_timer > 0 {
+                self.enqueue(BufferedAction::DropPlatform);
+                self.last_down_tap_timer = 0;
+            } else {
+                self.last_down_tap_timer = 16;
             }
         }
 

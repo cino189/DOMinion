@@ -426,6 +426,10 @@ fn capture_session_to_bundle(
                     if (w < 16 || h < 10) continue;
                     // Skip giant root/layout wrappers so we only pick distinct cards, bars, tables & controls
                     if (w > vw * 0.94 && h > vh * 0.80) continue;
+                    const tag = el.tagName.toLowerCase();
+                    if (tag !== 'table' && (w > vw * 0.62 || h > vh * 0.58) && el.querySelectorAll('table, button, a[href]').length > 2) {{
+                        continue;
+                    }}
 
                     seen.add(el);
                     const id = nextId++;
@@ -433,7 +437,6 @@ fn capture_session_to_bundle(
 
                     const rawText = (el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
                     const label = rawText ? rawText.slice(0, 40) : null;
-                    const tag = el.tagName.toLowerCase();
                     const cls = (typeof el.className === 'string' && el.className.trim())
                         ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.')
                         : '';

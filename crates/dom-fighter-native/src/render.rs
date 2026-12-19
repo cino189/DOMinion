@@ -135,13 +135,23 @@ pub fn draw_match(
                 painter.rect_filled(screen_r, CornerRadius::same(4), fill);
             }
 
-            // Subtle interactive highlight cue along top edge of solid platforms
+            // Distinct arcade platform rail along the top edge of jumpable DOM elements
             if obj.data.physics.solid {
+                let y = screen_r.top();
+                let x0 = screen_r.left() + 1.0;
+                let x1 = screen_r.right() - 1.0;
                 painter.line_segment(
-                    [screen_r.left_top(), screen_r.right_top()],
+                    [Pos2::new(x0, y + 1.0), Pos2::new(x1, y + 1.0)],
                     Stroke::new(
-                        (2.0 * tf.scale).max(1.0),
-                        Color32::from_rgba_unmultiplied(80, 210, 255, 110),
+                        (4.5 * tf.scale).max(2.5),
+                        Color32::from_rgba_unmultiplied(45, 195, 255, 65),
+                    ),
+                );
+                painter.line_segment(
+                    [Pos2::new(x0, y), Pos2::new(x1, y)],
+                    Stroke::new(
+                        (2.2 * tf.scale).max(1.4),
+                        Color32::from_rgba_unmultiplied(115, 235, 255, 210),
                     ),
                 );
             }
@@ -797,7 +807,7 @@ fn draw_arcade_hud(
     let mode_txt = if state.p2_ai_enabled { "1P vs CPU" } else { "LOCAL 2P (Arrows + ,./;)" };
     let hb_txt = if debug_hitboxes { "ON" } else { "OFF" };
     let legend = format!(
-        "P1: WASD Move/Jump | J Light | K Heavy | L Special | U/E Rip & Throw DOM   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Switch Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
+        "P1: A/D Move | W/Space Jump (x2) | S+S Drop | J Light | K Heavy | L Special | U/E Rip & Throw   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
     );
     painter.text(
         footer_rect.center(),

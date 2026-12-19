@@ -56,7 +56,7 @@ impl Department {
                 max_hp: 960.0,
                 walk_speed: 315.0,
                 dash_speed: 560.0,
-                jump_speed: 690.0,
+                jump_speed: 960.0,
                 width: 48.0,
                 height: 92.0,
                 damage_taken_meter_mult: 1.85,
@@ -65,7 +65,7 @@ impl Department {
                 max_hp: 1000.0,
                 walk_speed: 255.0,
                 dash_speed: 440.0,
-                jump_speed: 650.0,
+                jump_speed: 915.0,
                 width: 50.0,
                 height: 96.0,
                 damage_taken_meter_mult: 1.0,
@@ -74,7 +74,7 @@ impl Department {
                 max_hp: 1080.0,
                 walk_speed: 295.0,
                 dash_speed: 510.0,
-                jump_speed: 735.0,
+                jump_speed: 990.0,
                 width: 54.0,
                 height: 98.0,
                 damage_taken_meter_mult: 1.1,
@@ -83,7 +83,7 @@ impl Department {
                 max_hp: 1020.0,
                 walk_speed: 265.0,
                 dash_speed: 460.0,
-                jump_speed: 660.0,
+                jump_speed: 930.0,
                 width: 50.0,
                 height: 96.0,
                 damage_taken_meter_mult: 1.2,
@@ -366,6 +366,7 @@ pub struct FighterState {
     pub vel: Vec2,
     pub facing: Facing,
     pub grounded: bool,
+    pub air_jumps_left: u8,
     pub standing_on_object: Option<u32>,
     pub drop_through_frames: u8,
     pub hp: f32,
@@ -389,6 +390,7 @@ impl FighterState {
             vel: Vec2::ZERO,
             facing,
             grounded: true,
+            air_jumps_left: 1,
             standing_on_object: None,
             drop_through_frames: 0,
             hp: stats.max_hp,
@@ -409,6 +411,7 @@ impl FighterState {
         self.vel = Vec2::ZERO;
         self.facing = facing;
         self.grounded = true;
+        self.air_jumps_left = 1;
         self.standing_on_object = None;
         self.drop_through_frames = 0;
         self.hp = stats.max_hp;
