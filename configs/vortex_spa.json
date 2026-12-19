@@ -1,0 +1,96 @@
+{
+  "match": {
+    "hostGlob": "*vortex*",
+    "pathPrefix": "/"
+  },
+  "arena": {
+    "floorSelector": "main, [role='main'], #root, #app, body",
+    "lockScroll": true,
+    "overlayZIndex": 2147483000
+  },
+  "mappings": [
+    {
+      "id": "vortex-kpi-cards",
+      "selector": ".kpi-card, button.btn-group-button, [data-slot='card'], [data-testid*='kpi'], [data-testid*='metric'], [data-testid*='card'], .MuiCard-root, .ant-card, [class*='Card'], [class*='Widget'], [class*='Tile']",
+      "role": "platform",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": false,
+        "detachOnGrab": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 6, "hpDamage": 15 },
+        "onGrab": {
+          "action": "rip_card",
+          "characterAffinity": ["sales", "engineering"]
+        },
+        "onThrow": {
+          "damage": 22,
+          "knockback": 410,
+          "spin": true
+        }
+      }
+    },
+    {
+      "id": "vortex-chart-bars",
+      "selector": "svg .bar, .recharts-bar-rectangle path, .recharts-rectangle, svg rect[class*='bar'], .chart rect",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 1.2
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "pull_bar",
+          "characterAffinity": ["finance", "engineering"]
+        },
+        "onThrow": {
+          "damage": 24,
+          "knockback": 430,
+          "spin": true
+        }
+      }
+    },
+    {
+      "id": "vortex-controls",
+      "selector": "button, [role='button'], [class*='Badge'], [class*='Chip']",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 0.85
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "rip_control",
+          "characterAffinity": ["sales", "hr_legal"]
+        },
+        "onThrow": {
+          "damage": 18,
+          "knockback": 360,
+          "spin": true
+        }
+      }
+    },
+    {
+      "id": "vortex-tables",
+      "selector": "table, [role='grid'], [role='table'], .MuiDataGrid-root, .ant-table",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "hp": 140,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 8, "hpDamage": 40 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 250 }
+      }
+    }
+  ]
+}

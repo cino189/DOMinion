@@ -169,6 +169,7 @@ impl MatchState {
         p2_dept: Department,
         p2_ai_enabled: bool,
     ) -> Self {
+        let manifest = manifest.normalized_for_gameplay();
         let floor_y = manifest
             .floor_y
             .clamp(manifest.viewport_height * 0.45, manifest.viewport_height - 16.0);
@@ -216,7 +217,7 @@ impl MatchState {
     }
 
     pub fn remaining_seconds(&self) -> u32 {
-        (self.timer_frames + 59) / 60
+        self.timer_frames.div_ceil(60)
     }
 
     pub fn restart_match(&mut self, p1_dept: Department, p2_dept: Department) {
@@ -908,10 +909,12 @@ impl MatchState {
                 }
                 let r = obj.data.rect;
                 let within_x = (fx + half_w * 0.65) > r.left() && (fx - half_w * 0.65) < r.right();
-                if within_x && prev_y <= r.top() + 8.0 && new_y >= r.top() {
-                    if landed_on.map(|(_, top_y, _)| r.top() < top_y).unwrap_or(true) {
-                        landed_on = Some((obj.data.id, r.top(), obj.data.interactions.dust_on_land));
-                    }
+                if within_x
+                    && prev_y <= r.top() + 8.0
+                    && new_y >= r.top()
+                    && landed_on.map(|(_, top_y, _)| r.top() < top_y).unwrap_or(true)
+                {
+                    landed_on = Some((obj.data.id, r.top(), obj.data.interactions.dust_on_land));
                 }
             }
         }
@@ -1147,11 +1150,12 @@ impl MatchState {
     }
 
     fn step_projectiles(&mut self) {
-        let mut remaining = Vec::with_capacity(self.projectiles.len());
+        let old_projectiles = std::mem::take(&mut self.projectiles);
+        let mut remaining = Vec::with_capacity(old_projectiles.len());
         let arena_w = self.manifest.viewport_width;
         let floor_y = self.effective_floor_y();
 
-        for mut proj in self.projectiles.drain(..) {
+        for mut proj in old_projectiles {
             proj.ttl_frames = proj.ttl_frames.saturating_sub(1);
             if proj.ttl_frames == 0 {
                 continue;

@@ -50,33 +50,94 @@ pub fn http_get_raw(endpoint_url: &str) -> Result<String> {
     );
     stream.write_all(req.as_bytes())?;
 
-    let mut buf = Vec::new();
-    stream.read_to_end(&mut buf)?;
-    let raw = String::from_utf8_lossy(&buf);
+    // Chrome's DevTools HTTP server keeps HTTP/1.1 sockets open (ignoring `Connection: close`),
+    // so read until `Content-Length` bytes have arrived rather than blocking on `read_to_end`!
+    let mut buf = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 4096];
+    let mut header_end: Option<usize> = None;
+    let mut expected_body_len: Option<usize> = None;
+    let mut is_chunked = false;
 
-    let (_, body) = raw
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if header_end.is_none() {
+                    if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+                        let end = pos + 4;
+                        header_end = Some(end);
+                        let headers_str = String::from_utf8_lossy(&buf[..pos]);
+                        for line in headers_str.lines() {
+                            let lower = line.to_ascii_lowercase();
+                            if let Some(rest) = lower.strip_prefix("content-length:") {
+                                expected_body_len = rest.trim().parse::<usize>().ok();
+                            } else if lower.contains("transfer-encoding:")
+                                && lower.contains("chunked")
+                            {
+                                is_chunked = true;
+                            }
+                        }
+                    }
+                }
+
+                if let Some(h_end) = header_end {
+                    let received_body = &buf[h_end..];
+                    if let Some(exp_len) = expected_body_len {
+                        if received_body.len() >= exp_len {
+                            break;
+                        }
+                    } else if is_chunked && find_subslice(received_body, b"\r\n0\r\n\r\n").is_some()
+                    {
+                        break;
+                    }
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) && header_end.is_some() =>
+            {
+                break;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+
+    let raw = String::from_utf8_lossy(&buf);
+    let (headers_part, body) = raw
         .split_once("\r\n\r\n")
         .ok_or_else(|| anyhow!("malformed HTTP response from CDP endpoint"))?;
 
-    // Handle simple chunked transfer encoding if present
-    let headers_lower = raw[..raw.find("\r\n\r\n").unwrap_or(0)].to_ascii_lowercase();
-    if headers_lower.contains("transfer-encoding: chunked") {
+    let status_line = headers_part.lines().next().unwrap_or_default();
+    if !status_line.contains(" 200") {
+        bail!("CDP HTTP endpoint returned non-200 status: {status_line} ({body})");
+    }
+
+    if is_chunked {
         decode_chunked_body(body)
+    } else if let Some(exp_len) = expected_body_len {
+        let end = exp_len.min(body.len());
+        Ok(body[..end].trim().to_string())
     } else {
         Ok(body.trim().to_string())
     }
 }
 
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
 fn decode_chunked_body(mut rest: &str) -> Result<String> {
     let mut out = String::new();
-    loop {
-        let Some((len_hex, after_len)) = rest.split_once("\r\n") else {
-            break;
-        };
+    while let Some((len_hex, after_len)) = rest.split_once("\r\n") {
         let chunk_len = usize::from_str_radix(len_hex.trim(), 16).unwrap_or(0);
         if chunk_len == 0 {
             break;
-        };
+        }
         if after_len.len() < chunk_len {
             out.push_str(after_len);
             break;
@@ -177,5 +238,38 @@ impl CdpSession {
         base64::engine::general_purpose::STANDARD
             .decode(b64)
             .context("failed to decode CDP PNG screenshot base64")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::thread;
+
+    #[test]
+    fn http_get_raw_handles_keep_alive_without_waiting_for_eof() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut req_buf = [0u8; 512];
+            let _ = sock.read(&mut req_buf);
+            let body = r#"{"Browser":"Chrome/159.0"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            sock.write_all(resp.as_bytes()).unwrap();
+            // Intentionally hold connection open for 2s like Chrome DevTools HTTP server
+            thread::sleep(Duration::from_secs(2));
+        });
+
+        let start = std::time::Instant::now();
+        let body = http_get_raw(&format!("http://127.0.0.1:{port}/json/version")).unwrap();
+        assert!(start.elapsed() < Duration::from_millis(500));
+        assert!(body.contains("Chrome/159.0"));
+        let _ = handle.join();
     }
 }

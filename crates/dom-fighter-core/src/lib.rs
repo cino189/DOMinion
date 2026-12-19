@@ -260,4 +260,41 @@ mod tests {
         assert_eq!(state.fighters[0].held_prop_id, None);
         assert_eq!(state.projectiles.len(), 1);
     }
+
+    #[test]
+    fn simulates_captured_demo_stage_bundle_end_to_end() {
+        let manifest_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../stages/demo_stage/manifest.json");
+        let json = std::fs::read_to_string(&manifest_path).expect("demo_stage manifest exists");
+        let manifest = StageManifest::from_json_str(&json).expect("valid StageManifest");
+        assert_eq!(manifest.objects.len(), 19);
+
+        let mut state = MatchState::new(manifest, Department::Sales, Department::Finance, true);
+        let mut ai_p1 = crate::ai::AiController::default();
+        for _ in 0..360 {
+            let p1_in = ai_p1.next_input(
+                &state.fighters[0],
+                &state.fighters[1],
+                &state.objects,
+                &mut state.rng,
+            );
+            state.tick(p1_in, RawInput::default());
+        }
+        assert_eq!(state.tick_count, 360);
+    }
+
+    #[test]
+    fn normalizes_4k_viewport_stage_manifest_into_arcade_gameplay_scale() {
+        let mut big = sample_manifest();
+        big.viewport_width = 3072.0;
+        big.viewport_height = 1610.0;
+        big.floor_y = 1588.0;
+        big.objects[0].rect = Rect::new(262.0, 684.5, 207.0, 231.0);
+
+        let state = MatchState::new(big, Department::Engineering, Department::Finance, true);
+        assert!(state.manifest.viewport_width <= StageManifest::MAX_GAMEPLAY_WIDTH + 0.5);
+        assert!(state.manifest.viewport_height <= StageManifest::MAX_GAMEPLAY_HEIGHT + 0.5);
+        assert!(state.effective_floor_y() < state.manifest.viewport_height);
+        assert!(state.objects[0].data.rect.y < 320.0);
+    }
 }

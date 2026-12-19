@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, initial-scale=1.0" />
+  <title>Vortex Telemetry — Q4 Executive Ops Arena</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.12), transparent 42%),
+        radial-gradient(circle at 82% 20%, rgba(16, 185, 129, 0.10), transparent 40%),
+        linear-gradient(180deg, #0f172a 0%, #111827 65%, #1e293b 100%);
+      color: #e2e8f0;
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+    }
+    main {
+      position: relative;
+      width: 1280px;
+      height: 696px;
+      padding: 18px 28px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      margin-top: 66px;
+    }
+    .brand {
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #38bdf8;
+      font-size: 15px;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      padding: 7px 14px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: linear-gradient(180deg, #1e3a5f, #172554);
+      color: #e0f2fe;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    }
+    button.warn {
+      border-color: rgba(251, 191, 36, 0.55);
+      background: linear-gradient(180deg, #78350f, #451a03);
+      color: #fef3c7;
+    }
+    button.danger {
+      border-color: rgba(244, 63, 94, 0.55);
+      background: linear-gradient(180deg, #881337, #4c0519);
+      color: #ffe4e6;
+    }
+
+    /* Multi-tier arena layout designed so fighters can platform across cards */
+    .kpi-card {
+      position: absolute;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.96));
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-top: 3px solid #38bdf8;
+      border-radius: 10px;
+      padding: 12px 16px;
+      box-shadow: 0 8px 22px rgba(2, 6, 23, 0.55);
+    }
+    .kpi-card.green { border-top-color: #34d399; }
+    .kpi-card.amber { border-top-color: #fbbf24; }
+    .kpi-card.rose  { border-top-color: #fb7185; }
+
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+    }
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 800;
+      margin-top: 4px;
+      color: #f8fafc;
+    }
+    .kpi-delta {
+      font-size: 12px;
+      margin-top: 3px;
+      color: #34d399;
+    }
+
+    .chart-panel {
+      position: absolute;
+      left: 56px;
+      top: 505px;
+      width: 410px;
+      height: 165px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px dashed rgba(100, 116, 139, 0.38);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .panel-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    table.ops-table {
+      position: absolute;
+      left: 505px;
+      top: 525px;
+      width: 340px;
+      border-collapse: collapse;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px;
+      overflow: hidden;
+      font-size: 12px;
+      box-shadow: 0 8px 20px rgba(2, 6, 23, 0.5);
+    }
+    table.ops-table th {
+      background: #1e293b;
+      color: #38bdf8;
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    table.ops-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+    }
+
+    .quick-Controls {
+      position: absolute;
+      right: 54px;
+      top: 548px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <main role="main">
+    <div class="topbar">
+      <div class="brand">VORTEX SPA // ENTERPRISE REVENUE &amp; INCIDENT TELEMETRY</div>
+      <div class="actions">
+        <button>Sync OAuth Token</button>
+        <button class="warn">Freeze Q4 Budget</button>
+        <button class="danger">Escalate Sev-1</button>
+      </div>
+    </div>
+
+    <!-- Upper Wing KPI Platforms -->
+    <div class="kpi-card" data-testid="metric-tile" style="left: 95px; top: 245px; width: 245px; height: 88px;">
+      <div class="kpi-label">Net ARR Run-Rate</div>
+      <div class="kpi-value">$42.8M</div>
+      <div class="kpi-delta">+18.4% YoY vs Forecast</div>
+    </div>
+
+    <div class="kpi-card amber" data-testid="metric-tile" style="right: 95px; top: 245px; width: 245px; height: 88px;">
+      <div class="kpi-label">Cloud Burn / Mo</div>
+      <div class="kpi-value">$318.4K</div>
+      <div class="kpi-delta" style="color:#fbbf24;">+9.1% Over Budget</div>
+    </div>
+
+    <!-- Center Mid-Tier Bridge KPI Platform -->
+    <div class="kpi-card green" data-testid="metric-tile" style="left: 495px; top: 375px; width: 290px; height: 88px;">
+      <div class="kpi-label">Enterprise Deal Pipeline</div>
+      <div class="kpi-value">148 Active</div>
+      <div class="kpi-delta">99.94% SLA Uptime</div>
+    </div>
+
+    <!-- Side Stepping-Stone KPI Platforms -->
+    <div class="kpi-card rose" data-testid="metric-tile" style="left: 155px; top: 405px; width: 220px; height: 76px;">
+      <div class="kpi-label">Open Legal Audits</div>
+      <div class="kpi-value">7 Pending</div>
+    </div>
+
+    <div class="kpi-card" data-testid="metric-tile" style="right: 155px; top: 405px; width: 220px; height: 76px;">
+      <div class="kpi-label">Prod Hotfixes (24h)</div>
+      <div class="kpi-value">14 Merged</div>
+    </div>
+
+    <!-- Bottom-Left Histogram Ammo Rack (Fighter can rip SVG bars & throw them!) -->
+    <div class="chart-panel">
+      <div class="panel-title">Quarterly Dept Spend Histogram (Throwable Ammo)</div>
+      <svg class="chart" width="380" height="122" viewBox="0 0 380 122">
+        <rect class="bar" x="14"  y="42" width="36" height="76" rx="4" fill="#38bdf8" />
+        <rect class="bar" x="68"  y="22" width="36" height="96" rx="4" fill="#34d399" />
+        <rect class="bar" x="122" y="50" width="36" height="68" rx="4" fill="#818cf8" />
+        <rect class="bar" x="176" y="14" width="36" height="104" rx="4" fill="#fbbf24" />
+        <rect class="bar" x="230" y="34" width="36" height="84" rx="4" fill="#f472b6" />
+        <rect class="bar" x="284" y="26" width="36" height="92" rx="4" fill="#2dd4bf" />
+        <rect class="bar" x="334" y="46" width="34" height="72" rx="4" fill="#fb7185" />
+      </svg>
+    </div>
+
+    <!-- Bottom-Center Destructible Data Table Hazard Prop -->
+    <table class="ops-table">
+      <thead>
+        <tr>
+          <th>Dept</th>
+          <th>Ticket</th>
+          <th>Variance</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Engineering</td><td>INC-4092</td><td>-4.2%</td></tr>
+        <tr><td>Finance</td><td>AUD-8821</td><td>+12.8%</td></tr>
+        <tr><td>Sales</td><td>Q4- Enterprise</td><td>+31.0%</td></tr>
+      </tbody>
+    </table>
+
+    <!-- Bottom-Right Grabbable Action Buttons -->
+    <div class="quick-Controls">
+      <button>Approve PO #9041</button>
+      <button class="warn">Redact PII Logs</button>
+      <button class="danger">Drop Staging DB</button>
+    </div>
+  </main>
+</body>
+</html>

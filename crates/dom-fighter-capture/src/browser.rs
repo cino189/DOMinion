@@ -113,10 +113,26 @@ pub fn default_persistent_profile_dir(browser: &BrowserExecutable) -> Result<Pat
     Ok(dir)
 }
 
+/// Inside Flatpak's mount namespace, `~/.var/app/<app_id>/{data,cache,config}` is mounted
+/// at `/var/{data,cache,config}` rather than the host `~/.var/app/...` path.
+fn host_to_flatpak_container_path(app_id: &str, host_path: &Path) -> PathBuf {
+    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
+        let app_base = home.join(".var/app").join(app_id);
+        for subdir in ["data", "cache", "config"] {
+            let host_sub = app_base.join(subdir);
+            if let Ok(rel) = host_path.strip_prefix(&host_sub) {
+                return Path::new("/var").join(subdir).join(rel);
+            }
+        }
+    }
+    host_path.to_path_buf()
+}
+
 pub struct ManagedBrowser {
     child: Child,
     pub cdp_base_url: String,
     temp_profile_dir: Option<PathBuf>,
+    stderr_log_path: PathBuf,
 }
 
 impl ManagedBrowser {
@@ -153,12 +169,22 @@ impl ManagedBrowser {
             }
         };
 
+        let container_profile_arg = match browser {
+            BrowserExecutable::Flatpak { app_id } => {
+                host_to_flatpak_container_path(app_id, &actual_profile_dir)
+            }
+            BrowserExecutable::Native(_) => actual_profile_dir.clone(),
+        };
+
         let mut cmd = match browser {
             BrowserExecutable::Native(bin) => Command::new(bin),
             BrowserExecutable::Flatpak { app_id } => {
                 let mut c = Command::new("flatpak");
                 c.arg("run");
-                c.arg(format!("--filesystem={}:rw", actual_profile_dir.display()));
+                // Only add --filesystem if user passed a custom host path outside ~/.var/app/<app_id>
+                if container_profile_arg == actual_profile_dir {
+                    c.arg(format!("--filesystem={}:rw", actual_profile_dir.display()));
+                }
                 if let Some(read_path) = extra_readable_path {
                     let dir = if read_path.is_dir() {
                         read_path
@@ -174,7 +200,7 @@ impl ManagedBrowser {
 
         cmd.arg(format!("--remote-debugging-port={port}"))
             .arg("--remote-allow-origins=*")
-            .arg(format!("--user-data-dir={}", actual_profile_dir.display()))
+            .arg(format!("--user-data-dir={}", container_profile_arg.display()))
             .arg("--no-first-run")
             .arg("--no-default-browser-check")
             .arg(format!("--window-size={},{}", viewport.0, viewport.1));
@@ -186,10 +212,16 @@ impl ManagedBrowser {
                 .arg("--mute-audio");
         }
 
+        let stderr_log_path =
+            env::temp_dir().join(format!("dom-fighter-browser-{}-{port}.log", std::process::id()));
+        let stderr_file = fs::File::create(&stderr_log_path)
+            .context("failed to create temporary browser stderr log")?;
+        let stdout_file = stderr_file.try_clone()?;
+
         cmd.arg(initial_url)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stdout(Stdio::from(stdout_file))
+            .stderr(Stdio::from(stderr_file));
 
         let child = cmd
             .spawn()
@@ -200,17 +232,25 @@ impl ManagedBrowser {
             child,
             cdp_base_url,
             temp_profile_dir,
+            stderr_log_path,
         };
         managed.wait_until_ready(Duration::from_secs(15))?;
         Ok(managed)
+    }
+
+    fn read_stderr_snippet(&self) -> String {
+        fs::read_to_string(&self.stderr_log_path)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
     }
 
     fn wait_until_ready(&mut self, timeout: Duration) -> Result<()> {
         let start = Instant::now();
         while start.elapsed() < timeout {
             if let Some(status) = self.child.try_wait()? {
+                let log = self.read_stderr_snippet();
                 bail!(
-                    "Browser exited immediately with status {status}. \
+                    "Browser exited immediately with status {status}.\nBrowser output:\n{log}\n\
                      (If Chrome is already open using the same profile, pass --cdp-url or let dom-fighter use its dedicated profile.)"
                 );
             }
@@ -219,9 +259,11 @@ impl ManagedBrowser {
             }
             thread::sleep(Duration::from_millis(120));
         }
+        let log = self.read_stderr_snippet();
         bail!(
-            "Timed out waiting for browser CDP endpoint at {}",
-            self.cdp_base_url
+            "Timed out waiting for browser CDP endpoint at {}.\nBrowser output:\n{}",
+            self.cdp_base_url,
+            log
         )
     }
 }
@@ -230,6 +272,7 @@ impl Drop for ManagedBrowser {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        let _ = fs::remove_file(&self.stderr_log_path);
         if let Some(dir) = self.temp_profile_dir.take() {
             let _ = fs::remove_dir_all(dir);
         }

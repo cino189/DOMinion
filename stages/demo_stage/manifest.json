@@ -1,0 +1,734 @@
+{
+  "title": "Vortex Telemetry — Q4 Executive Ops Arena",
+  "source_url": "file:///home/tommy/Source/DOMinion/assets/demo_dashboard.html",
+  "viewport_width": 1280.0,
+  "viewport_height": 720.0,
+  "device_pixel_ratio": 1.0,
+  "floor_y": 698.0,
+  "background_path": "background.png",
+  "objects": [
+    {
+      "id": 1,
+      "mapping_id": "kpi-cards",
+      "role": "platform",
+      "rect": {
+        "x": 95.0,
+        "y": 245.0,
+        "w": 245.0,
+        "h": 88.0
+      },
+      "sprite_path": "sprites/kpi_cards_01.png",
+      "dom_selector_ref": "div.kpi-card[data-dom-fighter-id=\"1\"]",
+      "label": "NET ARR RUN-RATE $42.8M +18.4% YoY vs Fo",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 6.0,
+        "heavy_hit_hp_damage": 15.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 2,
+      "mapping_id": "kpi-cards",
+      "role": "platform",
+      "rect": {
+        "x": 940.0,
+        "y": 245.0,
+        "w": 245.0,
+        "h": 88.0
+      },
+      "sprite_path": "sprites/kpi_cards_02.png",
+      "dom_selector_ref": "div.kpi-card.amber[data-dom-fighter-id=\"2\"]",
+      "label": "CLOUD BURN / MO $318.4K +9.1% Over Budge",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 6.0,
+        "heavy_hit_hp_damage": 15.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 3,
+      "mapping_id": "kpi-cards",
+      "role": "platform",
+      "rect": {
+        "x": 495.0,
+        "y": 375.0,
+        "w": 290.0,
+        "h": 88.0
+      },
+      "sprite_path": "sprites/kpi_cards_03.png",
+      "dom_selector_ref": "div.kpi-card.green[data-dom-fighter-id=\"3\"]",
+      "label": "ENTERPRISE DEAL PIPELINE 148 Active 99.9",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 6.0,
+        "heavy_hit_hp_damage": 15.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 4,
+      "mapping_id": "kpi-cards",
+      "role": "platform",
+      "rect": {
+        "x": 155.0,
+        "y": 405.0,
+        "w": 220.0,
+        "h": 76.0
+      },
+      "sprite_path": "sprites/kpi_cards_04.png",
+      "dom_selector_ref": "div.kpi-card.rose[data-dom-fighter-id=\"4\"]",
+      "label": "OPEN LEGAL AUDITS 7 Pending",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 6.0,
+        "heavy_hit_hp_damage": 15.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 5,
+      "mapping_id": "kpi-cards",
+      "role": "platform",
+      "rect": {
+        "x": 905.0,
+        "y": 405.0,
+        "w": 220.0,
+        "h": 76.0
+      },
+      "sprite_path": "sprites/kpi_cards_05.png",
+      "dom_selector_ref": "div.kpi-card[data-dom-fighter-id=\"5\"]",
+      "label": "PROD HOTFIXES (24H) 14 Merged",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 6.0,
+        "heavy_hit_hp_damage": 15.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 6,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 85.0,
+        "y": 590.0,
+        "w": 36.0,
+        "h": 76.0
+      },
+      "sprite_path": "sprites/histogram_bars_06.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"6\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 7,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 139.0,
+        "y": 570.0,
+        "w": 36.0,
+        "h": 96.0
+      },
+      "sprite_path": "sprites/histogram_bars_07.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"7\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 8,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 193.0,
+        "y": 598.0,
+        "w": 36.0,
+        "h": 68.0
+      },
+      "sprite_path": "sprites/histogram_bars_08.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"8\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 9,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 247.0,
+        "y": 562.0,
+        "w": 36.0,
+        "h": 104.0
+      },
+      "sprite_path": "sprites/histogram_bars_09.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"9\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 10,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 301.0,
+        "y": 582.0,
+        "w": 36.0,
+        "h": 84.0
+      },
+      "sprite_path": "sprites/histogram_bars_10.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"10\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 11,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 355.0,
+        "y": 574.0,
+        "w": 36.0,
+        "h": 92.0
+      },
+      "sprite_path": "sprites/histogram_bars_11.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"11\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 12,
+      "mapping_id": "histogram-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 405.0,
+        "y": 594.0,
+        "w": 34.0,
+        "h": 72.0
+      },
+      "sprite_path": "sprites/histogram_bars_12.png",
+      "dom_selector_ref": "rect[data-dom-fighter-id=\"12\"]",
+      "label": null,
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.2,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "finance",
+          "engineering"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 13,
+      "mapping_id": "action-buttons",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 830.4531,
+        "y": 95.0,
+        "w": 136.45312,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/action_buttons_13.png",
+      "dom_selector_ref": "button[data-dom-fighter-id=\"13\"]",
+      "label": "Sync OAuth Token",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_button",
+        "character_affinity": [
+          "sales",
+          "hr_legal"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 14,
+      "mapping_id": "action-buttons",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 976.90625,
+        "y": 95.0,
+        "w": 132.03125,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/action_buttons_14.png",
+      "dom_selector_ref": "button.warn[data-dom-fighter-id=\"14\"]",
+      "label": "Freeze Q4 Budget",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_button",
+        "character_affinity": [
+          "sales",
+          "hr_legal"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 15,
+      "mapping_id": "action-buttons",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1118.9375,
+        "y": 95.0,
+        "w": 114.0625,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/action_buttons_15.png",
+      "dom_selector_ref": "button.danger[data-dom-fighter-id=\"15\"]",
+      "label": "Escalate Sev-1",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_button",
+        "character_affinity": [
+          "sales",
+          "hr_legal"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 16,
+      "mapping_id": "action-buttons",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1089.9375,
+        "y": 548.0,
+        "w": 136.0625,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/action_buttons_16.png",
+      "dom_selector_ref": "button[data-dom-fighter-id=\"16\"]",
+      "label": "Approve PO #9041",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_button",
+        "character_affinity": [
+          "sales",
+          "hr_legal"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 17,
+      "mapping_id": "action-buttons",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1089.9375,
+        "y": 588.0,
+        "w": 136.0625,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/action_buttons_17.png",
+      "dom_selector_ref": "button.warn[data-dom-fighter-id=\"17\"]",
+      "label": "Redact PII Logs",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_button",
+        "character_affinity": [
+          "sales",
+          "hr_legal"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 18,
+      "mapping_id": "action-buttons",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1089.9375,
+        "y": 628.0,
+        "w": 136.0625,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/action_buttons_18.png",
+      "dom_selector_ref": "button.danger[data-dom-fighter-id=\"18\"]",
+      "label": "Drop Staging DB",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_button",
+        "character_affinity": [
+          "sales",
+          "hr_legal"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 19,
+      "mapping_id": "data-tables",
+      "role": "hazard_prop",
+      "rect": {
+        "x": 505.0,
+        "y": 525.0,
+        "w": 340.0,
+        "h": 119.0
+      },
+      "sprite_path": "sprites/data_tables_19.png",
+      "dom_selector_ref": "table.ops-table[data-dom-fighter-id=\"19\"]",
+      "label": "Dept Ticket Variance Engineering INC-409",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": true,
+        "hp": 120.0,
+        "max_hp": 120.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": true
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 8.0,
+        "heavy_hit_hp_damage": 35.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 8,
+        "smash_stun_ms": 250
+      }
+    }
+  ]
+}

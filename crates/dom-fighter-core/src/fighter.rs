@@ -139,7 +139,7 @@ pub enum MoveKind {
     PropGrabThrow,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MoveSpec {
     pub kind: MoveKind,
     pub startup_frames: u16,

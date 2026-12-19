@@ -1,0 +1,20 @@
+[package]
+name = "dom-fighter-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native 2D runner and unified CLI for DOM Fighter"
+
+[[bin]]
+name = "dom-fighter"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+dom-fighter-capture = { path = "../dom-fighter-capture" }
+dom-fighter-core = { path = "../dom-fighter-core" }
+eframe = { workspace = true }
+egui = { workspace = true }
+image = { workspace = true }
+serde_json = { workspace = true }

@@ -5,21 +5,11 @@ use crate::math::XorShift32;
 use crate::sim::RuntimeArenaObject;
 
 /// Rule-based arcade AI tailored to each corporate department archetype.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct AiController {
     decision_cooldown: u8,
     cached_input: RawInput,
     pulse_buttons: RawInput,
-}
-
-impl Default for AiController {
-    fn default() -> Self {
-        Self {
-            decision_cooldown: 0,
-            cached_input: RawInput::default(),
-            pulse_buttons: RawInput::default(),
-        }
-    }
 }
 
 impl AiController {

@@ -151,11 +151,42 @@ const fn default_dpr() -> f32 {
 }
 
 impl StageManifest {
+    /// Reference maximum logical arena dimensions so gameplay physics (fighter size,
+    /// walk/jump speed, and attack reach) stay consistent whether a page was captured
+    /// at 1280x720 or in a maximized 4K browser window (e.g., 3072x1610 CSS px).
+    pub const MAX_GAMEPLAY_WIDTH: f32 = 1366.0;
+    pub const MAX_GAMEPLAY_HEIGHT: f32 = 820.0;
+
     pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
     }
 
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
+    }
+
+    /// Uniformly scales oversized viewport & DOM rect coordinates into the reference
+    /// arcade coordinate space while leaving high-DPI background/sprite textures untouched.
+    pub fn normalized_for_gameplay(mut self) -> Self {
+        let vw = self.viewport_width.max(320.0);
+        let vh = self.viewport_height.max(240.0);
+        let scale = (Self::MAX_GAMEPLAY_WIDTH / vw)
+            .min(Self::MAX_GAMEPLAY_HEIGHT / vh)
+            .min(1.0);
+
+        if scale < 0.999 {
+            self.viewport_width = vw * scale;
+            self.viewport_height = vh * scale;
+            self.floor_y *= scale;
+            for obj in &mut self.objects {
+                obj.rect = Rect::new(
+                    obj.rect.x * scale,
+                    obj.rect.y * scale,
+                    obj.rect.w * scale,
+                    obj.rect.h * scale,
+                );
+            }
+        }
+        self
     }
 }

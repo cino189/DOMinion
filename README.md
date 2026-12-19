@@ -1,2 +1,69 @@
-# DOMinion
-Experimental 2d fighting game using the DOM of any webside as the arena
+# DOMinion — DOM Fighter
+
+**DOM Fighter** is a 2D arcade fighting game (inspired by *Street Fighter II*) where any web page—dashboards, KPI cards, SVG histogram bars, buttons, and data tables—becomes an interactive physical fighting arena.
+
+## Architecture
+
+- **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 4 department archetypes (**Engineering, Finance, Sales, HR/Legal**), and rule-based AI.
+- **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs like Vortex), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
+- **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2P split-keyboard + 1P vs CPU modes, and SF2-style HUD.
+
+---
+
+## Quick Start
+
+### 1. Capture & Play the Included Demo Dashboard
+```bash
+cargo run -- capture assets/demo_dashboard.html --config configs/default.json -o stages/demo_stage --play
+```
+Or play an existing stage bundle directly:
+```bash
+cargo run -- play stages/demo_stage --p1 engineering --p2 finance
+```
+
+### 2. Capturing an Authenticated App (e.g., Vortex SPA)
+
+You don't need to configure tokens or cookies manually—let Chrome handle SSO/MFA/OIDC directly using either **Interactive Mode** or **Attached Tab Mode**:
+
+#### Option A: Interactive Login Window (Recommended — Saves Session Profile)
+Opens a visible Chrome window with a dedicated persistent profile. Log into Vortex SPA once, navigate to the dashboard you want to turn into an arena, and press `ENTER` in your terminal:
+```bash
+cargo run -- capture https://your-vortex-spa-url.example/dashboard \
+  --interactive \
+  --config configs/vortex_spa.json \
+  -o stages/vortex_arena \
+  --play
+```
+*(Subsequent runs reuse your saved browser profile so you stay logged in.)*
+
+#### Option B: Attach to an Already-Open Browser Tab (`--cdp-url`)
+If you already run Chrome with `--remote-debugging-port=9222 --remote-allow-origins=*`:
+```bash
+cargo run -- capture \
+  --cdp-url http://127.0.0.1:9222 \
+  --tab-match vortex \
+  --config configs/vortex_spa.json \
+  -o stages/vortex_arena \
+  --play
+```
+*(Matched DOM elements are temporarily hidden for `<100ms` to snapshot the clean background and are immediately restored so your live tab is untouched.)*
+
+---
+
+## Controls
+
+| Action | Player 1 | Player 2 (Local 2P) |
+| :--- | :--- | :--- |
+| **Move / Crouch** | `A` / `D` / `S` (double-tap `A`/`D` to Dash) | `←` / `→` / `↓` |
+| **Jump / Drop Platform** | `W` or `Space` (`S + W` drops through card) | `↑` (`↓ + ↑` drops through) |
+| **Block** | Hold away from opponent | Hold away from opponent |
+| **Light Attack** | `J` | `,` or `1` |
+| **Heavy Attack** | `K` | `.` or `2` |
+| **Department Special** | `L` (`S + L` for HR `[REDACTED]` projectile) | `/` or `3` |
+| **Rip & Throw DOM Element** | `U` or `E` (press near bar/button, press again to throw) | `;` or `4` |
+
+### Hotkeys During Match
+- **`F2`**: Toggle **1P vs CPU** / **Local 2-Player**
+- **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**
+- **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`)
+- **`R`**: Instant Rematch / Reset Arena Props
