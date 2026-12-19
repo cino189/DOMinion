@@ -62,6 +62,20 @@ cargo run -- capture \
 | **Department Special** | `L` (`S + L` for HR `[REDACTED]` projectile) | `/` or `3` |
 | **Rip & Throw DOM Element** | `U` or `E` (press near bar/button, press again to throw) | `;` or `4` |
 
+### Gamepads (Xbox, PlayStation, Switch Pro, …)
+Controllers are assigned in connection order: the **first pad is P1** and the **second is P2**. They can be hot-plugged, and the keyboard keeps working alongside them.
+
+| Action | Xbox controller |
+| :--- | :--- |
+| **Move / Crouch / Jump** | Left stick or D-pad (flick twice to dash; down + up drops through) |
+| **Jump** | `A` |
+| **Light / Heavy / Special** | `X` / `Y` / `B` |
+| **Rip & Throw DOM Element** | `LB`, `RB` or `RT` |
+| **Rematch** | `Start` (Menu) |
+| **Toggle 1P vs CPU / Local 2P** | `Back` (View) |
+
+> **Linux build requirement:** gamepad support uses `libudev`. Install its headers first: `sudo dnf install systemd-devel` (Fedora) or `sudo apt install libudev-dev` (Debian/Ubuntu).
+
 ### Hotkeys During Match
 - **`F2`**: Toggle **1P vs CPU** / **Local 2-Player**
 - **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**

@@ -1,0 +1,141 @@
+//! Gamepad support (Xbox, PlayStation, Switch Pro and other SDL-mapped controllers) via `gilrs`.
+//!
+//! Controllers are assigned to player slots in connection order: the first pad drives P1, the
+//! second drives P2. When a pad disconnects its slot is freed and the next pad to connect takes
+//! it. Gamepad input is OR-ed with the keyboard, so both always work at the same time.
+//!
+//! Default layout (Xbox naming):
+//! - Left stick / D-pad: move, crouch, jump (up)
+//! - A: jump · X: light · Y: heavy · B: special · LB/RB/RT: rip & throw DOM element
+//! - Start: rematch · Back/View: toggle 1P vs CPU / local 2P
+
+use dom_fighter_core::RawInput;
+use gilrs::{Axis, Button, EventType, GamepadId, Gilrs};
+
+const STICK_THRESHOLD: f32 = 0.5;
+const PLAYER_SLOTS: usize = 2;
+
+/// One-shot menu actions triggered from a controller this frame.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PadHotkeys {
+    pub rematch: bool,
+    pub toggle_ai: bool,
+}
+
+pub struct Gamepads {
+    gilrs: Option<Gilrs>,
+    slots: [Option<GamepadId>; PLAYER_SLOTS],
+}
+
+impl Gamepads {
+    pub fn new() -> Self {
+        let gilrs = match Gilrs::new() {
+            Ok(g) => Some(g),
+            Err(gilrs::Error::NotImplemented(g)) => {
+                eprintln!("gamepad: platform not supported, controllers disabled");
+                Some(g)
+            }
+            Err(e) => {
+                eprintln!("gamepad: failed to initialise ({e}), controllers disabled");
+                None
+            }
+        };
+        let mut pads = Self {
+            gilrs,
+            slots: [None; PLAYER_SLOTS],
+        };
+        let connected: Vec<GamepadId> = pads
+            .gilrs
+            .as_ref()
+            .map(|g| g.gamepads().map(|(id, _)| id).collect())
+            .unwrap_or_default();
+        for id in connected {
+            pads.assign(id);
+        }
+        pads
+    }
+
+    fn assign(&mut self, id: GamepadId) {
+        if self.slots.contains(&Some(id)) {
+            return;
+        }
+        if let Some(slot) = self.slots.iter().position(Option::is_none) {
+            self.slots[slot] = Some(id);
+            if let Some(g) = &self.gilrs {
+                eprintln!("gamepad: '{}' assigned to P{}", g.gamepad(id).name(), slot + 1);
+            }
+        }
+    }
+
+    fn release(&mut self, id: GamepadId) {
+        for (slot, s) in self.slots.iter_mut().enumerate() {
+            if *s == Some(id) {
+                *s = None;
+                eprintln!("gamepad: P{} controller disconnected", slot + 1);
+            }
+        }
+    }
+
+    /// Drain pending controller events and return the held state for each player slot,
+    /// plus any menu hotkeys pressed this frame.
+    pub fn poll(&mut self) -> ([RawInput; PLAYER_SLOTS], PadHotkeys) {
+        let mut hotkeys = PadHotkeys::default();
+        let mut inputs = [RawInput::default(); PLAYER_SLOTS];
+
+        let mut events = Vec::new();
+        if let Some(g) = self.gilrs.as_mut() {
+            while let Some(ev) = g.next_event() {
+                events.push(ev);
+            }
+        }
+        for ev in events {
+            match ev.event {
+                EventType::Connected => self.assign(ev.id),
+                EventType::Disconnected => self.release(ev.id),
+                EventType::ButtonPressed(Button::Start, _) => hotkeys.rematch = true,
+                EventType::ButtonPressed(Button::Select, _) => hotkeys.toggle_ai = true,
+                _ => {}
+            }
+        }
+
+        let Some(g) = self.gilrs.as_ref() else {
+            return (inputs, hotkeys);
+        };
+        for (slot, id) in self.slots.iter().enumerate() {
+            let Some(pad) = id.and_then(|id| g.connected_gamepad(id)) else {
+                continue;
+            };
+            let x = pad.value(Axis::LeftStickX);
+            let y = pad.value(Axis::LeftStickY); // positive = up in gilrs
+            let pressed = |b: Button| pad.is_pressed(b);
+
+            inputs[slot] = RawInput {
+                left: x <= -STICK_THRESHOLD || pressed(Button::DPadLeft),
+                right: x >= STICK_THRESHOLD || pressed(Button::DPadRight),
+                up: y >= STICK_THRESHOLD || pressed(Button::DPadUp) || pressed(Button::South),
+                down: y <= -STICK_THRESHOLD || pressed(Button::DPadDown),
+                light: pressed(Button::West),
+                heavy: pressed(Button::North),
+                special: pressed(Button::East),
+                grab: pressed(Button::LeftTrigger)
+                    || pressed(Button::RightTrigger)
+                    || pressed(Button::RightTrigger2),
+            };
+        }
+        (inputs, hotkeys)
+    }
+}
+
+/// Combine keyboard and controller state for one player.
+pub fn merge(a: RawInput, b: RawInput) -> RawInput {
+    RawInput {
+        left: a.left || b.left,
+        right: a.right || b.right,
+        up: a.up || b.up,
+        down: a.down || b.down,
+        light: a.light || b.light,
+        heavy: a.heavy || b.heavy,
+        special: a.special || b.special,
+        grab: a.grab || b.grab,
+    }
+}

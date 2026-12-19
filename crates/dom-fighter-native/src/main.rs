@@ -1,3 +1,4 @@
+mod gamepad;
 mod render;
 
 use anyhow::{Context, Result};
@@ -6,6 +7,7 @@ use dom_fighter_capture::{run_capture, CaptureArgs};
 use dom_fighter_core::{Department, MatchState, RawInput, StageManifest, FIXED_DT};
 use egui::{ColorImage, Context as EguiContext, Key, TextureOptions};
 use image::{imageops::FilterType, DynamicImage};
+use gamepad::Gamepads;
 use render::{draw_match, StageTextures};
 use std::collections::HashMap;
 use std::fs;
@@ -164,6 +166,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
                     object_sprites: HashMap::new(),
                 },
                 debug_hitboxes,
+                gamepads: Gamepads::new(),
                 last_instant: Instant::now(),
                 accumulator: 0.0,
             }))
@@ -195,6 +198,7 @@ struct DomFighterApp {
     pending_images: Option<PendingStageImages>,
     textures: StageTextures,
     debug_hitboxes: bool,
+    gamepads: Gamepads,
     last_instant: Instant,
     accumulator: f32,
 }
@@ -252,7 +256,17 @@ impl DomFighterApp {
             p2.grab = i.key_down(Key::Semicolon) || i.key_down(Key::Num4);
         });
 
-        (p1, p2)
+        let ([pad1, pad2], pad_hotkeys) = self.gamepads.poll();
+        if pad_hotkeys.toggle_ai {
+            self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
+        }
+        if pad_hotkeys.rematch {
+            let d0 = self.state.fighters[0].department;
+            let d1 = self.state.fighters[1].department;
+            self.state.restart_match(d0, d1);
+        }
+
+        (gamepad::merge(p1, pad1), gamepad::merge(p2, pad2))
     }
 }
 
