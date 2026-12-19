@@ -103,7 +103,7 @@ impl AiController {
             let near_ammo = objects.iter().any(|o| {
                 o.intact
                     && (o.data.role == ObjectRole::ProjectileAmmo || o.data.physics.detach_on_grab)
-                    && o.data.rect.intersects(body)
+                    && o.world_rect().intersects(body)
             });
             if near_ammo {
                 input.grab = true;

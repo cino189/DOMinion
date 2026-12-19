@@ -4,6 +4,7 @@ pub mod fighter;
 pub mod input;
 pub mod manifest;
 pub mod math;
+pub mod physics;
 pub mod sim;
 
 pub use config::{ElementMapping, MappingConfig, ObjectRole};
@@ -675,6 +676,219 @@ mod tests {
         assert_eq!(
             state.fighters[0].held_prop.map(|p| p.kind),
             Some(HeldPropKind::MeleeBar)
+        );
+    }
+
+    #[test]
+    fn q4_audit_slam_dislodges_dom_prop_into_box2d_and_swat_launches_it_into_opponent() {
+        let mut manifest = sample_manifest();
+        // Keep only histogram bar #2 on an open floor so no table blocks the swat lane
+        manifest.objects.retain(|o| o.id == 2);
+
+        let mut state = MatchState::new(
+            manifest,
+            Department::Finance,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+
+        // Position Finance near histogram bar #2 (x=310..338) and P2 further right
+        state.fighters[0].pos = Vec2::new(255.0, floor_y);
+        state.fighters[1].pos = Vec2::new(560.0, floor_y);
+
+        // Trigger Finance Heavy (Q4 Audit Slam) -> shockwave dislodges bar #2 into Box2D!
+        state.tick(
+            RawInput {
+                heavy: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..55 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+
+        let bar = state
+            .objects
+            .iter()
+            .find(|o| o.data.id == 2)
+            .expect("bar #2 exists");
+        assert!(bar.intact, "dislodged bar remains intact and interactive");
+        assert!(bar.dislodged, "Q4 Audit Slam should dislodge nearby bar into Box2D");
+        assert!(
+            (bar.dynamic_pos - bar.original_rect().center()).length() > 12.0,
+            "Box2D rigid body should tumble away from its original DOM slot"
+        );
+        assert!(
+            bar.dynamic_pos.y <= floor_y + 1.0,
+            "Box2D floor collider must support the loose DOM prop"
+        );
+
+        // Position P1 just behind the loose Box2D bar and P2 directly ahead, then swat it!
+        let bar_pos = bar.dynamic_pos;
+        state.fighters[0].pos = Vec2::new(bar_pos.x - 52.0, floor_y);
+        state.fighters[0].status = FighterStatus::Idle;
+        state.fighters[1].pos = Vec2::new(bar_pos.x + 150.0, floor_y);
+        state.fighters[1].status = FighterStatus::Idle;
+        let p2_hp_before = state.fighters[1].hp;
+
+        state.tick(
+            RawInput {
+                light: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..35 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+
+        assert!(
+            state.fighters[1].hp < p2_hp_before,
+            "swatted Box2D loose DOM prop should slam into P2 and deal impact damage"
+        );
+    }
+
+    #[test]
+    fn thrown_box2d_prop_ricochets_off_viewport_wall_and_clone_is_deterministic() {
+        let cfg = MappingConfig::default_heuristic();
+        let button_mapping = &cfg.mappings[3];
+        let mut manifest = sample_manifest();
+        manifest.objects.push(ArenaObject::from_mapping(
+            9,
+            button_mapping,
+            Rect::new(1120.0, 595.0, 64.0, 34.0),
+            None,
+            None,
+            Some("Export CSV".to_string()),
+        ));
+
+        let mut state = MatchState::new(
+            manifest,
+            Department::Engineering,
+            Department::HrLegal,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+
+        // P1 stands near the right wall next to "Export CSV" button #9, facing right
+        state.fighters[0].pos = Vec2::new(1130.0, floor_y);
+        state.fighters[1].pos = Vec2::new(1240.0, floor_y);
+
+        // Grab button #9
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        assert_eq!(state.fighters[0].held_prop_id(), Some(9));
+
+        // Release Grab for 1 frame, keep P2 airborne to the right so P1 stays facing the right wall, then yeet!
+        state.tick(RawInput::default(), RawInput::default());
+        state.fighters[1].pos = Vec2::new(1230.0, 260.0);
+        state.fighters[1].grounded = false;
+        state.fighters[0].facing = Facing::Right;
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        assert_eq!(state.projectiles.len(), 1);
+        assert!(state.projectiles[0].vel.x > 0.0);
+
+        // Clone mid-flight to verify Box2D world snapshot cloning is bit-identical!
+        let mut cloned = state.clone();
+
+        let mut saw_ricochet = false;
+        for _ in 0..30 {
+            state.tick(RawInput::default(), RawInput::default());
+            cloned.tick(RawInput::default(), RawInput::default());
+            if let Some(p) = state.projectiles.first() {
+                if p.bounces >= 1 && p.vel.x < -50.0 {
+                    saw_ricochet = true;
+                }
+            }
+        }
+        assert!(
+            saw_ricochet,
+            "thrown Box2D UI card should physically ricochet off the viewport wall"
+        );
+        assert_eq!(state.projectiles.len(), cloned.projectiles.len());
+        if let (Some(a), Some(b)) = (state.projectiles.first(), cloned.projectiles.first()) {
+            assert_eq!(a.pos, b.pos, "cloned Box2D simulation must stay bit-identical");
+            assert_eq!(a.rotation, b.rotation);
+        }
+    }
+
+    #[test]
+    fn kinematic_fighter_dash_physically_kicks_resting_box2d_debris() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Engineering,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(380.0, floor_y);
+        state.fighters[1].pos = Vec2::new(980.0, floor_y);
+
+        // Spawn a cluster of Box2D UV-sliced shards ahead of P1 and let them settle on the floor
+        state.spawn_uv_shatter(
+            1,
+            Vec2::new(520.0, floor_y - 30.0),
+            Vec2::new(90.0, 48.0),
+            0.0,
+            Vec2::ZERO,
+            8,
+        );
+        for _ in 0..95 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        let speed_before_dash: f32 = state
+            .fragments
+            .iter()
+            .map(|f| f.vel.length())
+            .fold(0.0, f32::max);
+        assert!(
+            speed_before_dash < 35.0,
+            "Box2D debris pile should settle onto the floor, max speed was {speed_before_dash}"
+        );
+
+        // Double-tap Right so Engineering dashes right through the debris pile!
+        state.fighters[0].pos = Vec2::new(470.0, floor_y);
+        state.tick(
+            RawInput {
+                right: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        state.tick(RawInput::default(), RawInput::default());
+        state.tick(
+            RawInput {
+                right: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        let mut kicked_max_speed = 0.0f32;
+        for _ in 0..14 {
+            state.tick(RawInput::default(), RawInput::default());
+            for f in &state.fragments {
+                kicked_max_speed = kicked_max_speed.max(f.vel.length());
+            }
+        }
+        assert!(
+            kicked_max_speed > 120.0,
+            "kinematic fighter capsule dash should physically kick Box2D shards (got {kicked_max_speed})"
         );
     }
 }

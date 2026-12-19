@@ -14,8 +14,12 @@ impl Vec2 {
         Self { x, y }
     }
 
+    pub fn length_sq(self) -> f32 {
+        self.x * self.x + self.y * self.y
+    }
+
     pub fn length(self) -> f32 {
-        (self.x * self.x + self.y * self.y).sqrt()
+        self.length_sq().sqrt()
     }
 
     pub fn normalized_or_zero(self) -> Self {
@@ -97,6 +101,10 @@ impl Rect {
 
     pub fn center(self) -> Vec2 {
         Vec2::new(self.x + self.w * 0.5, self.y + self.h * 0.5)
+    }
+
+    pub fn contains(self, pt: Vec2) -> bool {
+        pt.x >= self.left() && pt.x <= self.right() && pt.y >= self.top() && pt.y <= self.bottom()
     }
 
     pub fn intersects(self, other: Self) -> bool {

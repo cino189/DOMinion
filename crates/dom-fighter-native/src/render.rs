@@ -109,10 +109,22 @@ pub fn draw_match(
         Stroke::new(2.0 * tf.scale.max(0.6), Color32::from_rgba_unmultiplied(60, 190, 255, 85)),
     );
 
-    // 2. Cropped DOM Elements (Platforms, ProjectileAmmo, HazardProps)
+    // 2. Cropped Static DOM Elements (Platforms, attached ProjectileAmmo, HazardProps) & Ghost Slots
     for obj in &state.objects {
-        let screen_r = tf.rect(obj.world_rect());
-        if obj.intact {
+        let orig_screen_r = tf.rect(obj.original_rect());
+        if !obj.intact || obj.dislodged {
+            // Ghost DOM slot showing where an element was ripped out, dislodged, or smashed!
+            painter.rect(
+                orig_screen_r,
+                CornerRadius::same(3),
+                Color32::from_rgba_unmultiplied(15, 22, 34, 70),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 150, 190, 90)),
+                StrokeKind::Inside,
+            );
+        }
+
+        if obj.intact && !obj.dislodged {
+            let screen_r = tf.rect(obj.world_rect());
             if let Some(tex) = textures.object_sprites.get(&obj.data.id) {
                 let tint = if obj.data.role == ObjectRole::HazardProp
                     && obj.hp < obj.data.physics.max_hp
@@ -173,29 +185,20 @@ pub fn draw_match(
                 );
                 painter.rect_filled(bar_fg, CornerRadius::same(2), Color32::from_rgb(255, 115, 70));
             }
-        } else {
-            // Ghost DOM slot showing where an element was ripped out or smashed!
-            painter.rect(
-                screen_r,
-                CornerRadius::same(3),
-                Color32::from_rgba_unmultiplied(15, 22, 34, 70),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 150, 190, 90)),
-                StrokeKind::Inside,
-            );
-        }
 
-        if debug_hitboxes && obj.intact {
-            let dbg_color = match obj.data.role {
-                ObjectRole::Platform => Color32::from_rgb(60, 235, 110),
-                ObjectRole::ProjectileAmmo => Color32::from_rgb(255, 220, 65),
-                ObjectRole::HazardProp => Color32::from_rgb(255, 135, 55),
-            };
-            painter.rect_stroke(
-                screen_r,
-                CornerRadius::ZERO,
-                Stroke::new(1.5, dbg_color),
-                StrokeKind::Inside,
-            );
+            if debug_hitboxes {
+                let dbg_color = match obj.data.role {
+                    ObjectRole::Platform => Color32::from_rgb(60, 235, 110),
+                    ObjectRole::ProjectileAmmo => Color32::from_rgb(255, 220, 65),
+                    ObjectRole::HazardProp => Color32::from_rgb(255, 135, 55),
+                };
+                painter.rect_stroke(
+                    screen_r,
+                    CornerRadius::ZERO,
+                    Stroke::new(1.5, dbg_color),
+                    StrokeKind::Inside,
+                );
+            }
         }
     }
 
@@ -258,6 +261,47 @@ pub fn draw_match(
                     StrokeKind::Inside,
                 );
             }
+        }
+    }
+
+    // 4b. Dislodged Box2D Rigid-Body DOM Elements (tumbling, stacked, grabbable & swattable!)
+    let full_uv = CoreRect::new(0.0, 0.0, 1.0, 1.0);
+    for obj in &state.objects {
+        if !obj.intact || !obj.dislodged {
+            continue;
+        }
+        let center = tf.pt(obj.dynamic_pos);
+        let draw_size = Vec2::new(
+            (obj.dynamic_size.x * tf.scale).max(8.0),
+            (obj.dynamic_size.y * tf.scale).max(8.0),
+        );
+        let rim = if obj.hazard_owner.is_some() {
+            Some(Color32::from_rgba_unmultiplied(255, 175, 65, 235))
+        } else if debug_hitboxes {
+            Some(Color32::from_rgb(255, 220, 65))
+        } else {
+            Some(Color32::from_rgba_unmultiplied(145, 230, 255, 155))
+        };
+        if let Some(tex) = textures.object_sprites.get(&obj.data.id) {
+            draw_rotated_uv_quad(
+                painter,
+                tex.id(),
+                center,
+                draw_size,
+                full_uv,
+                obj.rotation,
+                Color32::WHITE,
+                rim,
+            );
+        } else {
+            draw_rotated_solid_quad(
+                painter,
+                center,
+                draw_size,
+                obj.rotation,
+                Color32::from_rgba_unmultiplied(55, 180, 150, 230),
+                rim,
+            );
         }
     }
 

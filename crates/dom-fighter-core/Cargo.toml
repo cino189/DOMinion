@@ -6,6 +6,7 @@ license.workspace = true
 description = "Deterministic 60Hz 2D fighting game simulation core for DOM Fighter (native & wasm32 compatible)"
 
 [dependencies]
+box2d-rust = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
