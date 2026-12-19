@@ -10,32 +10,8 @@
   },
   "mappings": [
     {
-      "id": "vortex-kpi-cards",
-      "selector": ".kpi-card, button.btn-group-button, [data-slot='card'], a[href][class*='rounded-'], [class*='bg-card'], div[class*='rounded-xl'][class*='border'], div[class*='rounded-lg'][class*='border'], [data-testid*='kpi'], [data-testid*='metric'], [data-testid*='card'], .MuiCard-root, .ant-card, [class*='Card'], [class*='Widget'], [class*='Tile']",
-      "role": "platform",
-      "physics": {
-        "solid": true,
-        "oneWayTop": true,
-        "destructible": false,
-        "detachOnGrab": true
-      },
-      "interactions": {
-        "onLand": { "dust": true },
-        "onHeavyHit": { "screenShake": 6, "hpDamage": 15 },
-        "onGrab": {
-          "action": "rip_card",
-          "characterAffinity": ["sales", "engineering"]
-        },
-        "onThrow": {
-          "damage": 22,
-          "knockback": 410,
-          "spin": true
-        }
-      }
-    },
-    {
       "id": "vortex-chart-bars",
-      "selector": "svg .bar, .recharts-bar-rectangle path, .recharts-rectangle, svg rect[class*='bar'], .chart rect",
+      "selector": "svg .bar, .recharts-bar-rectangle path, .recharts-rectangle, .apexcharts-bar-area, .highcharts-series-group rect, g.bars path, svg rect[class*='bar'], .chart rect",
       "role": "projectile_ammo",
       "physics": {
         "solid": false,
@@ -55,8 +31,40 @@
       }
     },
     {
+      "id": "vortex-tables",
+      "selector": "table, [role='grid'], [role='table'], .MuiDataGrid-root, .ant-table",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "hp": 140,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 8, "hpDamage": 40 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 250 }
+      }
+    },
+    {
+      "id": "vortex-kpi-cards",
+      "selector": ".kpi-card, button.btn-group-button, [data-slot='card'], [class*='bg-card'], div[class*='rounded-xl'][class*='border'], div[class*='rounded-lg'][class*='border'], [data-testid*='kpi'], [data-testid*='metric'], [data-testid*='card'], .MuiCard-root, .ant-card, [class*='Card'], [class*='Widget'], [class*='Tile']",
+      "role": "platform",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": false,
+        "detachOnGrab": false
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 6, "hpDamage": 15 }
+      }
+    },
+    {
       "id": "vortex-controls",
-      "selector": "button, [role='button'], [class*='Badge'], [class*='Chip']",
+      "selector": "button:not(.btn-group-button), [role='button'], [class*='Badge'], [class*='Chip']",
       "role": "projectile_ammo",
       "physics": {
         "solid": false,
@@ -73,23 +81,6 @@
           "knockback": 360,
           "spin": true
         }
-      }
-    },
-    {
-      "id": "vortex-tables",
-      "selector": "table, [role='grid'], [role='table'], .MuiDataGrid-root, .ant-table",
-      "role": "hazard_prop",
-      "physics": {
-        "solid": true,
-        "oneWayTop": true,
-        "destructible": true,
-        "hp": 140,
-        "shatterOnBreak": true
-      },
-      "interactions": {
-        "onLand": { "dust": true },
-        "onHeavyHit": { "screenShake": 8, "hpDamage": 40 },
-        "onSmash": { "spawnFragments": 10, "stunMs": 250 }
       }
     }
   ]

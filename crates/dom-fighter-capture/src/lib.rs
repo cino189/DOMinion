@@ -5,7 +5,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use browser::{default_persistent_profile_dir, discover_browser, ManagedBrowser};
 use cdp::{list_page_targets, CdpSession, CdpTargetInfo};
 use clap::Args;
-use dom_fighter_core::{ArenaObject, MappingConfig, Rect, StageManifest};
+use dom_fighter_core::{ArenaObject, ElementMapping, MappingConfig, ObjectRole, Rect, StageManifest};
+use image::Rgba;
 use serde::Deserialize;
 use serde_json::json;
 use std::fs;
@@ -80,6 +81,14 @@ struct JsEvaluatedElement {
 }
 
 #[derive(Debug, Deserialize)]
+struct JsChartRegion {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+#[derive(Debug, Deserialize)]
 struct JsDomInspection {
     title: String,
     url: String,
@@ -88,6 +97,8 @@ struct JsDomInspection {
     dpr: f32,
     floor_y: f32,
     elements: Vec<JsEvaluatedElement>,
+    #[serde(default)]
+    unextracted_charts: Vec<JsChartRegion>,
 }
 
 pub fn load_mapping_config(path: Option<&Path>) -> Result<MappingConfig> {
@@ -365,22 +376,48 @@ fn capture_session_to_bundle(
     fs::create_dir_all(&sprites_dir)
         .with_context(|| format!("failed to create {}", sprites_dir.display()))?;
 
-    let selectors_json = serde_json::to_string(
+    let mappings_meta_json = serde_json::to_string(
         &config
             .mappings
             .iter()
-            .map(|m| m.selector.as_str())
+            .enumerate()
+            .map(|(idx, m)| {
+                let is_bar = m
+                    .interactions
+                    .on_grab
+                    .as_ref()
+                    .map(|g| g.action.eq_ignore_ascii_case("pull_bar"))
+                    .unwrap_or(false)
+                    || m.id.to_ascii_lowercase().contains("bar");
+                let priority = if is_bar {
+                    0
+                } else {
+                    match m.role {
+                        ObjectRole::HazardProp => 1,
+                        ObjectRole::Platform => 2,
+                        ObjectRole::ProjectileAmmo => 3,
+                    }
+                };
+                json!({
+                    "index": idx,
+                    "selector": m.selector,
+                    "is_bar": is_bar,
+                    "is_control": m.role == ObjectRole::ProjectileAmmo && !is_bar,
+                    "priority": priority,
+                })
+            })
             .collect::<Vec<_>>(),
     )?;
     let floor_sel_json = serde_json::to_string(&config.arena.floor_selector)?;
 
     let inspect_js = format!(
         r#"(() => {{
-            const selectors = {selectors_json};
+            const mappings = {mappings_meta_json}.slice().sort((a, b) => a.priority - b.priority || a.index - b.index);
             const floorSelector = {floor_sel_json};
             const vw = Math.max(window.innerWidth || 1280, 320);
             const vh = Math.max(window.innerHeight || 720, 240);
             const dpr = window.devicePixelRatio || 1;
+            const MAX_OBJECTS = 96;
 
             // Clean up any stale attributes from an interrupted prior run
             document.querySelectorAll('[data-dom-fighter-id]').forEach(el => {{
@@ -398,61 +435,170 @@ fn capture_session_to_bundle(
                 }}
             }} catch (_) {{}}
 
+            const isVisible = (el) => {{
+                const style = window.getComputedStyle(el);
+                return style.display !== 'none'
+                    && style.visibility !== 'hidden'
+                    && parseFloat(style.opacity || '1') >= 0.05;
+            }};
+
+            const hasLargeChartDescendant = (el) => {{
+                for (const chartEl of el.querySelectorAll('svg, canvas')) {{
+                    const cr = chartEl.getBoundingClientRect();
+                    if (cr.width >= 120 && cr.height >= 70) return true;
+                }}
+                return false;
+            }};
+
+            const clampRect = (r) => {{
+                const x0 = Math.max(0, r.left);
+                const y0 = Math.max(0, r.top);
+                const x1 = Math.min(vw, r.right);
+                const y1 = Math.min(vh, r.bottom);
+                return {{ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }};
+            }};
+
+            const overlapsExistingBar = (boxes, cand) => {{
+                for (const b of boxes) {{
+                    if (Math.abs(b.x - cand.x) < 4 && Math.abs(b.y - cand.y) < 4 &&
+                        Math.abs(b.w - cand.w) < 6 && Math.abs(b.h - cand.h) < 6) {{
+                        return true;
+                    }}
+                }}
+                return false;
+            }};
+
+            // Discover classless SVG data bars inside any large <svg> chart
+            const discoverSvgChartBars = () => {{
+                const found = [];
+                const boxes = [];
+                for (const svg of document.querySelectorAll('svg')) {{
+                    if (!isVisible(svg)) continue;
+                    const sr = svg.getBoundingClientRect();
+                    if (sr.width < 120 || sr.height < 70) continue;
+
+                    for (const shape of svg.querySelectorAll('rect, path')) {{
+                        if (shape.closest('defs, clipPath, mask, symbol, marker')) continue;
+                        if (!isVisible(shape)) continue;
+                        const cs = window.getComputedStyle(shape);
+                        const fill = (cs.fill || '').trim().toLowerCase();
+                        if (!fill || fill === 'none' || fill === 'transparent' ||
+                            fill.startsWith('rgba(0, 0, 0, 0)') ||
+                            parseFloat(cs.fillOpacity || '1') < 0.15) {{
+                            continue;
+                        }}
+                        const cr = clampRect(shape.getBoundingClientRect());
+                        if (cr.w < 8 || cr.h < 8) continue;
+                        // Exclude full-plot background / grid / clip rects and wide line-series paths
+                        if (cr.w > sr.width * 0.42 || (cr.w > sr.width * 0.65 && cr.h > sr.height * 0.65)) {{
+                            continue;
+                        }}
+                        const st = shape.tagName.toLowerCase();
+                        if (st === 'path') {{
+                            const d = shape.getAttribute('d') || '';
+                            if (!/[Zz]/.test(d)) continue;
+                            // Skip tiny circular scatter markers
+                            if (cr.w < 14 && cr.h < 14) continue;
+                        }}
+                        const isVertBar = cr.w >= 8 && cr.w <= Math.min(145, sr.width * 0.22) && cr.h >= 18;
+                        const isHorizBar = cr.h >= 8 && cr.h <= Math.min(90, sr.height * 0.24) && cr.w >= 24;
+                        if (!isVertBar && !isHorizBar) continue;
+                        if (overlapsExistingBar(boxes, cr)) continue;
+
+                        boxes.push(cr);
+                        found.push(shape);
+                    }}
+                }}
+                return found;
+            }};
+
             const seen = new Set();
             const results = [];
+            const svgsWithExtractedBars = new Set();
             let nextId = 1;
 
-            selectors.forEach((sel, mappingIdx) => {{
+            const pushElement = (el, mappingIdx, isBar, isControl) => {{
+                if (seen.has(el) || results.length >= MAX_OBJECTS) return false;
+                if (!isVisible(el)) return false;
+
+                const cr = clampRect(el.getBoundingClientRect());
+                const w = cr.w;
+                const h = cr.h;
+                if (isBar) {{
+                    if (w < 8 || h < 8 || (w < 16 && h < 16)) return false;
+                }} else if (isControl) {{
+                    // Skip tiny 16x16 icon-only clear/chevron buttons so real UI controls & cards get slots
+                    const txt = (el.innerText || '').trim();
+                    if (w < 26 && h < 22 && txt.length === 0) return false;
+                    if (w < 18 || h < 14) return false;
+                }} else {{
+                    if (w < 18 || h < 12) return false;
+                }}
+
+                // Never capture giant root wrappers, table wrappers, or chart wrapper panels as single cards!
+                if (w > vw * 0.94 && h > vh * 0.80) return false;
+                const tag = el.tagName.toLowerCase();
+                const isTableLike = tag === 'table' || el.getAttribute('role') === 'table' || el.getAttribute('role') === 'grid';
+                if (!isBar && !isTableLike) {{
+                    if (el.querySelector('table, [role="table"], [role="grid"]')) return false;
+                    if (tag !== 'svg' && tag !== 'canvas' && hasLargeChartDescendant(el)) return false;
+                    if (w > vw * 0.34 && h > vh * 0.24) return false;
+                    if ((w > vw * 0.55 || h > vh * 0.50) && el.querySelectorAll('button, a[href]').length > 2) return false;
+                }}
+
+                seen.add(el);
+                if (isBar) {{
+                    const ownerSvg = el.closest('svg');
+                    if (ownerSvg) svgsWithExtractedBars.add(ownerSvg);
+                }}
+
+                const id = nextId++;
+                el.setAttribute('data-dom-fighter-id', String(id));
+
+                const rawText = (el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
+                const label = rawText ? rawText.slice(0, 40) : null;
+                const rawCls = (el.getAttribute('class') || '').trim();
+                const cls = rawCls ? '.' + rawCls.split(/\s+/).slice(0, 2).join('.') : '';
+
+                results.push({{
+                    id,
+                    mapping_index: mappingIdx,
+                    x: cr.x,
+                    y: cr.y,
+                    w,
+                    h,
+                    dom_ref: `${{tag}}${{cls}}[data-dom-fighter-id="${{id}}"]`,
+                    label
+                }});
+                return true;
+            }};
+
+            for (const m of mappings) {{
                 let nodes = [];
                 try {{
-                    nodes = Array.from(document.querySelectorAll(sel));
-                }} catch (_) {{
-                    return;
+                    nodes = Array.from(document.querySelectorAll(m.selector));
+                }} catch (_) {{}}
+                if (m.is_bar) {{
+                    for (const extraBar of discoverSvgChartBars()) {{
+                        if (!nodes.includes(extraBar)) nodes.push(extraBar);
+                    }}
                 }}
                 for (const el of nodes) {{
-                    if (seen.has(el) || results.length >= 72) continue;
-                    const style = window.getComputedStyle(el);
-                    if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') < 0.05) {{
-                        continue;
-                    }}
-                    const r = el.getBoundingClientRect();
-                    const x0 = Math.max(0, r.left);
-                    const y0 = Math.max(0, r.top);
-                    const x1 = Math.min(vw, r.right);
-                    const y1 = Math.min(vh, r.bottom);
-                    const w = x1 - x0;
-                    const h = y1 - y0;
-
-                    if (w < 16 || h < 10) continue;
-                    // Skip giant root/layout wrappers so we only pick distinct cards, bars, tables & controls
-                    if (w > vw * 0.94 && h > vh * 0.80) continue;
-                    const tag = el.tagName.toLowerCase();
-                    if (tag !== 'table' && (w > vw * 0.62 || h > vh * 0.58) && el.querySelectorAll('table, button, a[href]').length > 2) {{
-                        continue;
-                    }}
-
-                    seen.add(el);
-                    const id = nextId++;
-                    el.setAttribute('data-dom-fighter-id', String(id));
-
-                    const rawText = (el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
-                    const label = rawText ? rawText.slice(0, 40) : null;
-                    const cls = (typeof el.className === 'string' && el.className.trim())
-                        ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.')
-                        : '';
-
-                    results.push({{
-                        id,
-                        mapping_index: mappingIdx,
-                        x: x0,
-                        y: y0,
-                        w,
-                        h,
-                        dom_ref: `${{tag}}${{cls}}[data-dom-fighter-id="${{id}}"]`,
-                        label
-                    }});
+                    if (results.length >= MAX_OBJECTS) break;
+                    pushElement(el, m.index, m.is_bar, m.is_control);
                 }}
-            }});
+            }}
+
+            // Record any large <canvas> (or <svg> with 0 DOM bars) so Rust can extract bitmap bars!
+            const unextractedCharts = [];
+            for (const chartEl of document.querySelectorAll('canvas, svg')) {{
+                if (!isVisible(chartEl)) continue;
+                if (chartEl.tagName.toLowerCase() === 'svg' && svgsWithExtractedBars.has(chartEl)) continue;
+                const cr = clampRect(chartEl.getBoundingClientRect());
+                if (cr.w >= 160 && cr.h >= 90) {{
+                    unextractedCharts.push(cr);
+                }}
+            }}
 
             return {{
                 title: document.title || 'Captured Arena',
@@ -461,7 +607,8 @@ fn capture_session_to_bundle(
                 viewport_height: vh,
                 dpr,
                 floor_y: floorY,
-                elements: results
+                elements: results,
+                unextracted_charts: unextractedCharts
             }};
         }})()"#
     );
@@ -509,19 +656,22 @@ fn capture_session_to_bundle(
     let _ = session.evaluate_json(restore_js);
 
     let background_png = bg_capture_result?;
-    fs::write(output_dir.join("background.png"), &background_png)
-        .context("failed to write background.png")?;
 
     // Crop pixel-accurate sprites from intact_png using actual screenshot-to-viewport scale
     let intact_img =
         image::load_from_memory(&intact_png).context("failed to decode intact viewport PNG")?;
+    let mut background_img = image::load_from_memory(&background_png)
+        .context("failed to decode background viewport PNG")?
+        .into_rgba8();
     let img_w = intact_img.width();
     let img_h = intact_img.height();
     let scale_x = img_w as f32 / inspection.viewport_width.max(1.0);
     let scale_y = img_h as f32 / inspection.viewport_height.max(1.0);
 
-    let mut arena_objects = Vec::with_capacity(inspection.elements.len());
+    let mut arena_objects = Vec::with_capacity(inspection.elements.len() + 16);
+    let mut max_id = 0u32;
     for item in &inspection.elements {
+        max_id = max_id.max(item.id);
         let Some(mapping) = config.mappings.get(item.mapping_index) else {
             continue;
         };
@@ -565,6 +715,91 @@ fn capture_session_to_bundle(
         ));
     }
 
+    // Fallback bitmap bar extraction for HTML5 <canvas> charts (e.g., ECharts / Chart.js)
+    // or custom chart regions where bars have no individual DOM nodes!
+    let mut background_modified = false;
+    if !inspection.unextracted_charts.is_empty() && arena_objects.len() < 96 {
+        let bar_mapping: ElementMapping = config
+            .mappings
+            .iter()
+            .find(|m| {
+                m.interactions
+                    .on_grab
+                    .as_ref()
+                    .map(|g| g.action.eq_ignore_ascii_case("pull_bar"))
+                    .unwrap_or(false)
+                    || m.id.to_ascii_lowercase().contains("bar")
+            })
+            .cloned()
+            .unwrap_or_else(|| MappingConfig::default_heuristic().mappings[2].clone());
+
+        let safe_id: String = bar_mapping
+            .id
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let intact_rgba = intact_img.to_rgba8();
+
+        for chart in &inspection.unextracted_charts {
+            let cx = (chart.x * scale_x).round().max(0.0) as u32;
+            let cy = (chart.y * scale_y).round().max(0.0) as u32;
+            let cw = ((chart.w * scale_x).round().max(1.0) as u32).min(img_w.saturating_sub(cx));
+            let ch = ((chart.h * scale_y).round().max(1.0) as u32).min(img_h.saturating_sub(cy));
+            if cw < 80 || ch < 50 {
+                continue;
+            }
+
+            let detected = detect_bitmap_chart_bars(&intact_rgba, cx, cy, cw, ch);
+            for (bar_idx, bar) in detected.into_iter().enumerate() {
+                if arena_objects.len() >= 96 {
+                    break;
+                }
+                max_id += 1;
+                let id = max_id;
+                let rel_sprite = format!("sprites/{safe_id}_{id:02}.png");
+                let cropped = intact_img.crop_imm(bar.px, bar.py, bar.pw, bar.ph);
+                cropped
+                    .save(output_dir.join(&rel_sprite))
+                    .with_context(|| format!("failed to write canvas bar sprite {rel_sprite}"))?;
+
+                // Erase just this bar rectangle from background_img using the chart background color
+                let fill_px = Rgba([bar.bg_rgb[0], bar.bg_rgb[1], bar.bg_rgb[2], 255]);
+                let ex1 = (bar.px + bar.pw + 1).min(background_img.width());
+                let ey1 = (bar.py + bar.ph + 1).min(background_img.height());
+                for yy in bar.py.saturating_sub(1)..ey1 {
+                    for xx in bar.px.saturating_sub(1)..ex1 {
+                        background_img.put_pixel(xx, yy, fill_px);
+                    }
+                }
+                background_modified = true;
+
+                let css_rect = Rect::new(
+                    bar.px as f32 / scale_x,
+                    bar.py as f32 / scale_y,
+                    bar.pw as f32 / scale_x,
+                    bar.ph as f32 / scale_y,
+                );
+                arena_objects.push(ArenaObject::from_mapping(
+                    id,
+                    &bar_mapping,
+                    css_rect,
+                    Some(rel_sprite),
+                    Some(format!("canvas.chart-bar[data-bar-index=\"{}\"]", bar_idx + 1)),
+                    Some(format!("Chart Bar #{}", bar_idx + 1)),
+                ));
+            }
+        }
+    }
+
+    if background_modified {
+        background_img
+            .save(output_dir.join("background.png"))
+            .context("failed to write inpainted background.png")?;
+    } else {
+        fs::write(output_dir.join("background.png"), &background_png)
+            .context("failed to write background.png")?;
+    }
+
     let manifest = StageManifest {
         title: inspection.title,
         source_url: inspection.url,
@@ -581,6 +816,149 @@ fn capture_session_to_bundle(
         .context("failed to write manifest.json")?;
 
     Ok(manifest)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DetectedBitmapBar {
+    pub px: u32,
+    pub py: u32,
+    pub pw: u32,
+    pub ph: u32,
+    pub bg_rgb: [u8; 3],
+}
+
+/// Scans a rendered chart region (such as an HTML5 `<canvas>` bar chart) for solid-colored
+/// vertical bar columns, bridging thin line-series overlays that cross the bars.
+pub fn detect_bitmap_chart_bars(
+    img: &image::RgbaImage,
+    rx: u32,
+    ry: u32,
+    rw: u32,
+    rh: u32,
+) -> Vec<DetectedBitmapBar> {
+    if rw < 60 || rh < 40 || rx + rw > img.width() || ry + rh > img.height() {
+        return Vec::new();
+    }
+
+    // Sample corner/margin pixels to estimate the chart card background color
+    let sample_pts = [
+        (rx + 6, ry + 6),
+        (rx + rw.saturating_sub(7), ry + 6),
+        (rx + 6, ry + rh / 2),
+        (rx + rw.saturating_sub(7), ry + rh / 2),
+    ];
+    let mut rs = [0u8; 4];
+    let mut gs = [0u8; 4];
+    let mut bs = [0u8; 4];
+    for (i, (sx, sy)) in sample_pts.into_iter().enumerate() {
+        let p = img.get_pixel(sx.min(img.width() - 1), sy.min(img.height() - 1));
+        rs[i] = p[0];
+        gs[i] = p[1];
+        bs[i] = p[2];
+    }
+    rs.sort_unstable();
+    gs.sort_unstable();
+    bs.sort_unstable();
+    let bg = [rs[1], gs[1], bs[1]];
+
+    let is_bar_px = |p: &Rgba<u8>| -> bool {
+        let dr = p[0] as i32 - bg[0] as i32;
+        let dg = p[1] as i32 - bg[1] as i32;
+        let db = p[2] as i32 - bg[2] as i32;
+        let dist2 = dr * dr + dg * dg + db * db;
+        let max_c = p[0].max(p[1]).max(p[2]);
+        let min_c = p[0].min(p[1]).min(p[2]);
+        dist2 > 1800 && (max_c - min_c) > 32
+    };
+
+    // Per-column longest contiguous vertical run of roughly uniform saturated bar fill
+    let mut col_runs: Vec<(u32, u32, u32)> = Vec::with_capacity(rw as usize);
+    for dx in 0..rw {
+        let x = rx + dx;
+        let mut best_len = 0u32;
+        let mut best_y0 = 0u32;
+        let mut best_y1 = 0u32;
+        let mut dy = 0u32;
+        while dy < rh {
+            let p = img.get_pixel(x, ry + dy);
+            if is_bar_px(p) {
+                let y0 = dy;
+                let (r0, g0, b0) = (p[0] as i32, p[1] as i32, p[2] as i32);
+                let mut gaps = 0u32;
+                dy += 1;
+                while dy < rh {
+                    let q = img.get_pixel(x, ry + dy);
+                    let diff = (q[0] as i32 - r0).abs()
+                        + (q[1] as i32 - g0).abs()
+                        + (q[2] as i32 - b0).abs();
+                    if diff < 56 {
+                        gaps = 0;
+                    } else if gaps < 4 {
+                        // Bridge 1-3px line-series overlays crossing across a bar
+                        gaps += 1;
+                    } else {
+                        break;
+                    }
+                    dy += 1;
+                }
+                let y1 = dy - gaps;
+                if y1 - y0 > best_len {
+                    best_len = y1 - y0;
+                    best_y0 = y0;
+                    best_y1 = y1;
+                }
+            } else {
+                dy += 1;
+            }
+        }
+        col_runs.push((best_len, best_y0, best_y1));
+    }
+
+    let min_h = (rh / 8).max(18);
+    let max_bar_w = (rw / 5).max(16);
+    let mut candidates = Vec::new();
+    let mut dx = 0usize;
+    while dx < rw as usize {
+        let (len, y0, y1) = col_runs[dx];
+        if len >= min_h {
+            let x0 = dx;
+            let mut ys0 = vec![y0];
+            let mut ys1 = vec![y1];
+            dx += 1;
+            while dx < rw as usize
+                && col_runs[dx].0 >= min_h
+                && (col_runs[dx].2 as i32 - y1 as i32).abs() <= 8
+            {
+                ys0.push(col_runs[dx].1);
+                ys1.push(col_runs[dx].2);
+                dx += 1;
+            }
+            let bw = (dx - x0) as u32;
+            if bw >= 10 && bw <= max_bar_w {
+                ys0.sort_unstable();
+                ys1.sort_unstable();
+                let top = ys0[ys0.len() / 2];
+                let bot = ys1[ys1.len() / 2];
+                if bot > top + 14 {
+                    candidates.push(DetectedBitmapBar {
+                        px: rx + x0 as u32,
+                        py: ry + top,
+                        pw: bw,
+                        ph: bot - top,
+                        bg_rgb: bg,
+                    });
+                }
+            }
+        } else {
+            dx += 1;
+        }
+    }
+
+    // Require at least 2 bars in a chart series so solid decorative badges aren't misclassified
+    if candidates.len() < 2 {
+        return Vec::new();
+    }
+    candidates
 }
 
 #[cfg(test)]
@@ -631,5 +1009,32 @@ mod tests {
             normalize_target_url(demo.to_str().unwrap()).expect("file url");
         assert!(url_str.starts_with("file:///"));
         assert!(local_path.unwrap().ends_with("assets/demo_dashboard.html"));
+    }
+
+    #[test]
+    fn detects_individual_bars_inside_canvas_bar_chart_with_line_overlay() {
+        let mut img = image::RgbaImage::from_pixel(420, 220, Rgba([31, 41, 55, 255]));
+        // Paint 4 vertical blue bars with different heights
+        let bar_specs = [(40u32, 60u32, 36u32, 130u32), (110, 50, 36, 140), (180, 70, 36, 120), (250, 45, 36, 145)];
+        for &(bx, by, bw, bh) in &bar_specs {
+            for y in by..(by + bh) {
+                for x in bx..(bx + bw) {
+                    img.put_pixel(x, y, Rgba([58, 106, 192, 255]));
+                }
+            }
+        }
+        // Paint a 2px purple horizontal line overlay crossing right across all 4 bars
+        for x in 30..310 {
+            img.put_pixel(x, 85, Rgba([168, 118, 220, 255]));
+            img.put_pixel(x, 86, Rgba([168, 118, 220, 255]));
+        }
+
+        let detected = detect_bitmap_chart_bars(&img, 0, 0, 420, 220);
+        assert_eq!(detected.len(), 4);
+        for (got, &(_, expected_y, expected_w, expected_h)) in detected.iter().zip(&bar_specs) {
+            assert_eq!(got.pw, expected_w);
+            assert!((got.py as i32 - expected_y as i32).abs() <= 2);
+            assert!((got.ph as i32 - expected_h as i32).abs() <= 2);
+        }
     }
 }

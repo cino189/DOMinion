@@ -1,14 +1,17 @@
-use dom_fighter_core::fighter::{Department, FighterState, FighterStatus, Pose};
+use dom_fighter_core::fighter::{
+    Department, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
+};
 use dom_fighter_core::math::{Rect as CoreRect, Vec2 as CoreVec2};
 use dom_fighter_core::sim::{
-    MatchState, ParticleKind, Projectile, ProjectileVisual, RoundPhase, FIXED_HZ,
+    DomFragment, MatchState, ParticleKind, Projectile, ProjectileVisual, RoundPhase, FIXED_HZ,
 };
 use dom_fighter_core::ObjectRole;
 use egui::{
-     Align2, Color32, FontFamily, FontId, Mesh, Painter, Pos2, Rect, CornerRadius, Stroke,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Mesh, Painter, Pos2, Rect, Stroke,
     StrokeKind, TextureHandle, Vec2,
 };
 use std::collections::HashMap;
+use std::f32::consts::FRAC_PI_2;
 
 pub struct StageTextures {
     pub background: Option<TextureHandle>,
@@ -258,7 +261,7 @@ pub fn draw_match(
         }
     }
 
-    // 5. Projectiles (including spinning cropped UI elements!)
+    // 5. Projectiles (including spinning cropped UI elements & chart-bar spears!)
     for proj in &state.projectiles {
         draw_projectile(painter, &tf, proj, textures);
         if debug_hitboxes {
@@ -269,6 +272,11 @@ pub fn draw_match(
                 StrokeKind::Inside,
             );
         }
+    }
+
+    // 5b. UV-Sliced Shattered DOM Sprite Fragments (rotating, bouncing sub-quads)
+    for frag in &state.fragments {
+        draw_dom_fragment(painter, &tf, frag, textures);
     }
 
     // 6. Particles & Callouts
@@ -556,31 +564,23 @@ fn draw_fighter(
         }
     }
 
-    // If holding a ripped UI element, render it above the fighter!
-    if let Some(prop_id) = f.held_prop_id {
-        let held_rect = Rect::from_center_size(
-            Pos2::new(head_center.x, head_center.y - 28.0 * s),
-            Vec2::new(56.0 * s, 28.0 * s),
-        );
-        if let Some(tex) = textures.object_sprites.get(&prop_id) {
-            painter.image(
-                tex.id(),
-                held_rect,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        } else {
-            painter.rect_filled(held_rect, CornerRadius::same(3), accent_col);
-        }
-        painter.rect_stroke(
-            held_rect,
-            CornerRadius::same(3),
-            Stroke::new(1.5, Color32::WHITE),
-            StrokeKind::Outside,
+    // If holding a ripped UI element, render chart bars as wielded melee bats or cards overhead!
+    if let Some(prop) = f.held_prop {
+        draw_held_prop(
+            painter,
+            f,
+            prop,
+            head_center,
+            torso_rect,
+            dir,
+            s,
+            accent_col,
+            aura_col,
+            textures,
         );
     }
 
-    // P1 / P2 / CPU tag above fighter
+    // P1 / P2 / CPU tag above fighter (plus melee bat durability pips if wielding a bar)
     let tag = if f.slot == 0 {
         "P1"
     } else if is_cpu {
@@ -593,13 +593,177 @@ fn draw_fighter(
     } else {
         Color32::from_rgb(255, 115, 125)
     };
+    let tag_y = head_center.y - head_r - 10.0 * s;
     painter.text(
-        Pos2::new(head_center.x, head_center.y - head_r - 10.0 * s),
+        Pos2::new(head_center.x, tag_y),
         Align2::CENTER_BOTTOM,
         tag,
         FontId::new((12.0 * s).clamp(10.0, 16.0), FontFamily::Monospace),
         tag_col,
     );
+    if let Some(prop) = f.held_prop {
+        if prop.kind == HeldPropKind::MeleeBar {
+            let pip_r = (3.0 * s).max(2.0);
+            let spacing = 8.5 * s;
+            let start_x =
+                head_center.x - spacing * (prop.max_durability.saturating_sub(1) as f32) * 0.5;
+            let pip_y = tag_y - 14.0 * s;
+            for i in 0..prop.max_durability {
+                let cx = start_x + i as f32 * spacing;
+                let center = Pos2::new(cx, pip_y);
+                if i < prop.durability {
+                    painter.circle_filled(center, pip_r, Color32::from_rgb(105, 250, 175));
+                } else {
+                    painter.circle_stroke(
+                        center,
+                        pip_r,
+                        Stroke::new(1.2, Color32::from_rgba_unmultiplied(150, 175, 195, 150)),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_held_prop(
+    painter: &Painter,
+    f: &FighterState,
+    prop: HeldProp,
+    head_center: Pos2,
+    torso_rect: Rect,
+    dir: f32,
+    s: f32,
+    accent_col: Color32,
+    aura_col: Color32,
+    textures: &StageTextures,
+) {
+    let full_uv = CoreRect::new(0.0, 0.0, 1.0, 1.0);
+    match prop.kind {
+        HeldPropKind::MeleeBar => {
+            let raw_w = prop.size.x.max(1.0);
+            let raw_h = prop.size.y.max(1.0);
+            let vertical_tex = raw_h >= raw_w;
+            let length = raw_w.max(raw_h).clamp(54.0, 96.0) * s;
+            let thickness = raw_w.min(raw_h).clamp(11.0, 24.0) * s;
+            let quad_size = if vertical_tex {
+                Vec2::new(thickness, length)
+            } else {
+                Vec2::new(length, thickness)
+            };
+
+            // Determine bat angle relative to straight up (`0.0` = up, `+dir * FRAC_PI_2` = horizontal forward)
+            let mut swing_active = false;
+            let tilt_from_up = if let FighterStatus::Attack { spec, frame, .. } = f.status {
+                if matches!(spec.kind, MoveKind::BatLight | MoveKind::BatHeavy) {
+                    if frame < spec.startup_frames {
+                        let t = frame as f32 / spec.startup_frames.max(1) as f32;
+                        dir * (0.35 - 1.05 * t)
+                    } else if frame < spec.startup_frames + spec.active_frames {
+                        swing_active = true;
+                        let active_t = (frame - spec.startup_frames) as f32
+                            / spec.active_frames.max(1) as f32;
+                        dir * (-0.55 + 2.15 * active_t)
+                    } else {
+                        let rec_t = (frame - spec.startup_frames - spec.active_frames) as f32
+                            / spec.recovery_frames.max(1) as f32;
+                        dir * (1.55 - 1.15 * rec_t)
+                    }
+                } else {
+                    dir * 0.38
+                }
+            } else {
+                let idle_bob = (f.anim_tick as f32 * 0.12).sin() * 0.06;
+                dir * (0.38 + idle_bob)
+            };
+
+            let grip = Pos2::new(
+                torso_rect.center().x + dir * 16.0 * s,
+                torso_rect.top() + 14.0 * s,
+            );
+            let barrel_dir = Vec2::new(tilt_from_up.sin(), -tilt_from_up.cos());
+            let bat_center = grip + barrel_dir * (length * 0.44);
+            let quad_angle = if vertical_tex {
+                tilt_from_up
+            } else {
+                tilt_from_up - FRAC_PI_2
+            };
+
+            if swing_active {
+                let tip = grip + barrel_dir * (length * 0.92);
+                let trail_start = Pos2::new(
+                    grip.x + dir * length * 0.35,
+                    grip.y - length * 0.78,
+                );
+                let trail_mid = Pos2::new(
+                    grip.x + dir * length * 0.95,
+                    grip.y - length * 0.25,
+                );
+                painter.line_segment(
+                    [trail_start, trail_mid],
+                    Stroke::new(
+                        (5.0 * s).max(2.0),
+                        Color32::from_rgba_unmultiplied(aura_col.r(), aura_col.g(), aura_col.b(), 135),
+                    ),
+                );
+                painter.line_segment(
+                    [trail_mid, tip],
+                    Stroke::new((6.5 * s).max(2.5), Color32::from_rgba_unmultiplied(255, 255, 255, 200)),
+                );
+            }
+
+            if let Some(tex) = textures.object_sprites.get(&prop.object_id) {
+                draw_rotated_uv_quad(
+                    painter,
+                    tex.id(),
+                    bat_center,
+                    quad_size,
+                    full_uv,
+                    quad_angle,
+                    Color32::WHITE,
+                    Some(Color32::from_rgba_unmultiplied(255, 255, 255, 210)),
+                );
+            } else {
+                draw_rotated_solid_quad(
+                    painter,
+                    bat_center,
+                    quad_size,
+                    quad_angle,
+                    accent_col,
+                    Some(Color32::WHITE),
+                );
+            }
+            painter.circle_filled(grip, (4.5 * s).max(2.0), accent_col);
+        }
+        HeldPropKind::ThrowableCard => {
+            let aspect = (prop.size.x / prop.size.y.max(1.0)).clamp(0.6, 3.0);
+            let h = 28.0 * s;
+            let w = (h * aspect).clamp(36.0 * s, 74.0 * s);
+            let center = Pos2::new(head_center.x - dir * 4.0 * s, head_center.y - 30.0 * s);
+            let angle = -dir * 0.10;
+            if let Some(tex) = textures.object_sprites.get(&prop.object_id) {
+                draw_rotated_uv_quad(
+                    painter,
+                    tex.id(),
+                    center,
+                    Vec2::new(w, h),
+                    full_uv,
+                    angle,
+                    Color32::WHITE,
+                    Some(Color32::WHITE),
+                );
+            } else {
+                draw_rotated_solid_quad(
+                    painter,
+                    center,
+                    Vec2::new(w, h),
+                    angle,
+                    accent_col,
+                    Some(Color32::WHITE),
+                );
+            }
+        }
+    }
 }
 
 fn draw_projectile(
@@ -612,12 +776,55 @@ fn draw_projectile(
     let size = Vec2::new(proj.size.x * tf.scale, proj.size.y * tf.scale);
 
     match &proj.visual {
-        ProjectileVisual::UiProp { object_id, .. } => {
+        ProjectileVisual::UiProp {
+            object_id,
+            visual_size,
+            is_spear,
+            ..
+        } => {
+            let draw_size = Vec2::new(
+                (visual_size.x * tf.scale).max(8.0),
+                (visual_size.y * tf.scale).max(8.0),
+            );
+            if *is_spear {
+                let speed = (proj.vel.x * proj.vel.x + proj.vel.y * proj.vel.y).sqrt();
+                if speed > 1.0 {
+                    let back = Vec2::new(-proj.vel.x / speed, -proj.vel.y / speed);
+                    let perp = Vec2::new(-back.y, back.x);
+                    for offset in [-5.0 * tf.scale, 5.0 * tf.scale] {
+                        let p0 = center + perp * offset + back * (16.0 * tf.scale);
+                        let p1 = p0 + back * (38.0 * tf.scale);
+                        painter.line_segment(
+                            [p0, p1],
+                            Stroke::new(
+                                (2.0 * tf.scale).max(1.2),
+                                Color32::from_rgba_unmultiplied(150, 255, 215, 165),
+                            ),
+                        );
+                    }
+                }
+            }
+            let full_uv = CoreRect::new(0.0, 0.0, 1.0, 1.0);
             if let Some(tex) = textures.object_sprites.get(object_id) {
-                draw_rotated_textured_quad(painter, tex.id(), center, size, proj.rotation);
+                draw_rotated_uv_quad(
+                    painter,
+                    tex.id(),
+                    center,
+                    draw_size,
+                    full_uv,
+                    proj.rotation,
+                    Color32::WHITE,
+                    None,
+                );
             } else {
-                let r = Rect::from_center_size(center, size);
-                painter.rect_filled(r, CornerRadius::same(4), Color32::from_rgb(90, 210, 180));
+                draw_rotated_solid_quad(
+                    painter,
+                    center,
+                    draw_size,
+                    proj.rotation,
+                    Color32::from_rgb(90, 210, 180),
+                    Some(Color32::WHITE),
+                );
             }
         }
         ProjectileVisual::SpreadsheetCell { text } => {
@@ -667,12 +874,52 @@ fn draw_projectile(
     }
 }
 
-fn draw_rotated_textured_quad(
+fn draw_dom_fragment(
+    painter: &Painter,
+    tf: &StageTransform,
+    frag: &DomFragment,
+    textures: &StageTextures,
+) {
+    let fade = (frag.ttl as f32 / 22.0).clamp(0.0, 1.0);
+    let alpha = (255.0 * fade) as u8;
+    if alpha == 0 {
+        return;
+    }
+    let center = tf.pt(frag.pos);
+    let size = Vec2::new(
+        (frag.size.x * tf.scale).max(4.0),
+        (frag.size.y * tf.scale).max(4.0),
+    );
+    let tint = Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
+    let rim = Color32::from_rgba_unmultiplied(210, 238, 255, (145.0 * fade) as u8);
+
+    if let Some(tex) = textures.object_sprites.get(&frag.object_id) {
+        draw_rotated_uv_quad(
+            painter,
+            tex.id(),
+            center,
+            size,
+            frag.uv_rect,
+            frag.rotation,
+            tint,
+            Some(rim),
+        );
+    } else {
+        let fallback_fill = Color32::from_rgba_unmultiplied(195, 215, 240, (220.0 * fade) as u8);
+        draw_rotated_solid_quad(painter, center, size, frag.rotation, fallback_fill, Some(rim));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_rotated_uv_quad(
     painter: &Painter,
     tex_id: egui::TextureId,
     center: Pos2,
     size: Vec2,
+    uv_rect: CoreRect,
     angle_rad: f32,
+    tint: Color32,
+    outline: Option<Color32>,
 ) {
     let hw = size.x * 0.5;
     let hh = size.y * 0.5;
@@ -684,24 +931,85 @@ fn draw_rotated_textured_quad(
         )
     };
 
+    let u0 = uv_rect.x;
+    let v0 = uv_rect.y;
+    let u1 = (uv_rect.x + uv_rect.w).min(1.0);
+    let v1 = (uv_rect.y + uv_rect.h).min(1.0);
+
+    let pts = [
+        rotate(-hw, -hh),
+        rotate(hw, -hh),
+        rotate(hw, hh),
+        rotate(-hw, hh),
+    ];
+    let uvs = [
+        Pos2::new(u0, v0),
+        Pos2::new(u1, v0),
+        Pos2::new(u1, v1),
+        Pos2::new(u0, v1),
+    ];
+
     let mut mesh = Mesh::with_texture(tex_id);
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(0, 2, 3);
-
-    let corners = [
-        (rotate(-hw, -hh), Pos2::new(0.0, 0.0)),
-        (rotate(hw, -hh), Pos2::new(1.0, 0.0)),
-        (rotate(hw, hh), Pos2::new(1.0, 1.0)),
-        (rotate(-hw, hh), Pos2::new(0.0, 1.0)),
-    ];
-    for (pos, uv) in corners {
+    for (pos, uv) in pts.into_iter().zip(uvs) {
         mesh.vertices.push(egui::epaint::Vertex {
             pos,
             uv,
-            color: Color32::WHITE,
+            color: tint,
         });
     }
     painter.add(egui::Shape::mesh(mesh));
+
+    if let Some(edge_col) = outline {
+        let stroke = Stroke::new(1.1, edge_col);
+        for i in 0..4 {
+            painter.line_segment([pts[i], pts[(i + 1) % 4]], stroke);
+        }
+    }
+}
+
+fn draw_rotated_solid_quad(
+    painter: &Painter,
+    center: Pos2,
+    size: Vec2,
+    angle_rad: f32,
+    fill: Color32,
+    outline: Option<Color32>,
+) {
+    let hw = size.x * 0.5;
+    let hh = size.y * 0.5;
+    let (sin_a, cos_a) = angle_rad.sin_cos();
+    let rotate = |dx: f32, dy: f32| -> Pos2 {
+        Pos2::new(
+            center.x + dx * cos_a - dy * sin_a,
+            center.y + dx * sin_a + dy * cos_a,
+        )
+    };
+    let pts = [
+        rotate(-hw, -hh),
+        rotate(hw, -hh),
+        rotate(hw, hh),
+        rotate(-hw, hh),
+    ];
+    let mut mesh = Mesh::default();
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    for pos in pts {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos,
+            uv: Pos2::ZERO,
+            color: fill,
+        });
+    }
+    painter.add(egui::Shape::mesh(mesh));
+
+    if let Some(edge_col) = outline {
+        let stroke = Stroke::new(1.1, edge_col);
+        for i in 0..4 {
+            painter.line_segment([pts[i], pts[(i + 1) % 4]], stroke);
+        }
+    }
 }
 
 fn draw_arcade_hud(
@@ -807,7 +1115,7 @@ fn draw_arcade_hud(
     let mode_txt = if state.p2_ai_enabled { "1P vs CPU" } else { "LOCAL 2P (Arrows + ,./;)" };
     let hb_txt = if debug_hitboxes { "ON" } else { "OFF" };
     let legend = format!(
-        "P1: A/D Move | W/Space Jump (x2) | S+S Drop | J Light | K Heavy | L Special | U/E Rip & Throw   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
+        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip & Throw   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
     );
     painter.text(
         footer_rect.center(),

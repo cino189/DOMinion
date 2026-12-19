@@ -137,6 +137,27 @@ pub enum MoveKind {
     Heavy,
     Special,
     PropGrabThrow,
+    BatLight,
+    BatHeavy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HeldPropKind {
+    /// Dashboard card, button, or control ripped from the page to throw.
+    ThrowableCard,
+    /// Histogram/chart bar or elongated UI bar that can be swung as a 3-hit melee bat
+    /// (`Light`/`Heavy`) or hurled like a spear (`Grab`).
+    MeleeBar,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HeldProp {
+    pub object_id: u32,
+    pub kind: HeldPropKind,
+    pub durability: u8,
+    pub max_durability: u8,
+    pub size: Vec2,
+    pub affinity_bonus: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -335,6 +356,44 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
             unblockable_grab: false,
             knockdown: false,
         },
+        (_, MoveKind::BatLight) => MoveSpec {
+            kind,
+            startup_frames: 5,
+            active_frames: 5,
+            recovery_frames: 9,
+            forward_offset: 18.0,
+            vertical_offset: -72.0,
+            box_w: 84.0,
+            box_h: 36.0,
+            damage: 58.0,
+            chip_damage: 8.0,
+            hitstun_frames: 16,
+            blockstun_frames: 11,
+            hitstop_frames: 7,
+            knockback: Vec2::new(265.0, -55.0),
+            is_heavy: false,
+            unblockable_grab: false,
+            knockdown: false,
+        },
+        (_, MoveKind::BatHeavy) => MoveSpec {
+            kind,
+            startup_frames: 9,
+            active_frames: 7,
+            recovery_frames: 15,
+            forward_offset: 16.0,
+            vertical_offset: -86.0,
+            box_w: 102.0,
+            box_h: 62.0,
+            damage: 116.0,
+            chip_damage: 18.0,
+            hitstun_frames: 24,
+            blockstun_frames: 16,
+            hitstop_frames: 10,
+            knockback: Vec2::new(425.0, -225.0),
+            is_heavy: true,
+            unblockable_grab: false,
+            knockdown: true,
+        },
     }
 }
 
@@ -374,7 +433,7 @@ pub struct FighterState {
     pub max_hp: f32,
     pub meter: f32,
     pub status: FighterStatus,
-    pub held_prop_id: Option<u32>,
+    pub held_prop: Option<HeldProp>,
     pub anim_tick: u32,
     pub rounds_won: u8,
     pub combo_hits_taken: u8,
@@ -398,7 +457,7 @@ impl FighterState {
             max_hp: stats.max_hp,
             meter: 25.0,
             status: FighterStatus::Idle,
-            held_prop_id: None,
+            held_prop: None,
             anim_tick: 0,
             rounds_won: 0,
             combo_hits_taken: 0,
@@ -418,8 +477,12 @@ impl FighterState {
         self.display_hp = stats.max_hp;
         self.max_hp = stats.max_hp;
         self.status = FighterStatus::Idle;
-        self.held_prop_id = None;
+        self.held_prop = None;
         self.combo_hits_taken = 0;
+    }
+
+    pub fn held_prop_id(&self) -> Option<u32> {
+        self.held_prop.map(|p| p.object_id)
     }
 
     pub fn body_rect(&self) -> Rect {
@@ -485,8 +548,8 @@ impl FighterState {
             FighterStatus::Hitstun { .. } => Pose::Hit,
             FighterStatus::Blockstun { .. } | FighterStatus::ParryStance { .. } => Pose::Block,
             FighterStatus::Attack { spec, .. } => match spec.kind {
-                MoveKind::Light | MoveKind::PropGrabThrow => Pose::LightAttack,
-                MoveKind::Heavy | MoveKind::Special => Pose::HeavySpecial,
+                MoveKind::Light | MoveKind::PropGrabThrow | MoveKind::BatLight => Pose::LightAttack,
+                MoveKind::Heavy | MoveKind::Special | MoveKind::BatHeavy => Pose::HeavySpecial,
             },
             FighterStatus::Dash { .. } | FighterStatus::Walk => {
                 if !self.grounded {

@@ -131,6 +131,20 @@ impl ArenaObject {
             interactions: ObjectInteractions::from(&mapping.interactions),
         }
     }
+
+    /// Returns true if this DOM element is a histogram/chart bar (or elongated UI bar)
+    /// that can be wielded as a melee bat when uprooted and hurled like a spear.
+    pub fn is_melee_bar(&self) -> bool {
+        if self.interactions.grab_action.eq_ignore_ascii_case("pull_bar")
+            || self.mapping_id.to_ascii_lowercase().contains("bar")
+        {
+            return true;
+        }
+        let w = self.rect.w.max(1.0);
+        let h = self.rect.h.max(1.0);
+        // Tall vertical bars or long slender horizontal bars act as melee bats
+        (h / w >= 1.85 && w <= 64.0) || (w / h >= 3.6 && h <= 42.0)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -193,9 +207,21 @@ impl StageManifest {
             .floor_y
             .clamp(self.viewport_height * 0.45, self.viewport_height - 16.0);
         for obj in &mut self.objects {
+            // Safety guardrail: oversized chart/layout panels can act as platform ledges
+            // or destructible tables, never as single detachable hand-props!
+            let is_oversized_panel = (obj.rect.w > 260.0 && obj.rect.h > 140.0)
+                || obj.rect.w > self.viewport_width * 0.30;
+            if is_oversized_panel && !obj.is_melee_bar() {
+                obj.physics.detach_on_grab = false;
+                if obj.role == ObjectRole::ProjectileAmmo {
+                    obj.role = ObjectRole::Platform;
+                }
+            }
+
             // Card/tile-sized UI elements (e.g., clickable module cards matched by `button`)
             // act as jumpable one-way platforms while intact, even if also grabbable/throwable.
-            let is_card_sized = obj.rect.w >= 72.0
+            let is_card_sized = !obj.is_melee_bar()
+                && obj.rect.w >= 72.0
                 && obj.rect.h >= 44.0
                 && obj.rect.y >= 48.0
                 && obj.rect.y <= eff_floor - 36.0;

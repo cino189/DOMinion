@@ -1,5 +1,5 @@
 use crate::config::ObjectRole;
-use crate::fighter::{Department, FighterState, FighterStatus};
+use crate::fighter::{Department, FighterState, FighterStatus, HeldPropKind};
 use crate::input::RawInput;
 use crate::math::XorShift32;
 use crate::sim::RuntimeArenaObject;
@@ -59,20 +59,46 @@ impl AiController {
             return input;
         }
 
-        // If holding a grabbed UI prop, throw it toward opponent!
-        if me.held_prop_id.is_some() && dist_x > 90.0 {
-            if toward_right {
-                input.right = true;
-            } else {
-                input.left = true;
+        // If holding a ripped UI prop: swing chart bars as melee bats up close, or hurl from range!
+        if let Some(prop) = me.held_prop {
+            match prop.kind {
+                HeldPropKind::MeleeBar => {
+                    if dist_x < 112.0 && dy.abs() < 85.0 {
+                        if rng.next_f32() < 0.55 {
+                            input.light = true;
+                        } else {
+                            input.heavy = true;
+                        }
+                        self.cached_input = input;
+                        return input;
+                    } else if dist_x > 240.0 || (prop.durability == 1 && dist_x > 145.0) {
+                        if toward_right {
+                            input.right = true;
+                        } else {
+                            input.left = true;
+                        }
+                        input.grab = true;
+                        self.cached_input = input;
+                        return input;
+                    }
+                }
+                HeldPropKind::ThrowableCard => {
+                    if dist_x > 90.0 {
+                        if toward_right {
+                            input.right = true;
+                        } else {
+                            input.left = true;
+                        }
+                        input.grab = true;
+                        self.cached_input = input;
+                        return input;
+                    }
+                }
             }
-            input.grab = true;
-            self.cached_input = input;
-            return input;
         }
 
         // Opportunistically grab nearby UI projectile ammo (histogram bars / buttons)!
-        if me.held_prop_id.is_none() && dist_x > 130.0 && rng.next_f32() < 0.35 {
+        if me.held_prop.is_none() && dist_x > 120.0 && rng.next_f32() < 0.38 {
             let body = me.body_rect().expand(36.0);
             let near_ammo = objects.iter().any(|o| {
                 o.intact

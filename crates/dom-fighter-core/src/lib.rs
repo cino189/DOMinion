@@ -7,11 +7,13 @@ pub mod math;
 pub mod sim;
 
 pub use config::{ElementMapping, MappingConfig, ObjectRole};
-pub use fighter::{Department, Facing, FighterState, FighterStatus, MoveKind, Pose};
+pub use fighter::{
+    Department, Facing, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
+};
 pub use input::{BufferedAction, InputBuffer, RawInput, INPUT_BUFFER_FRAMES};
 pub use manifest::{ArenaObject, StageManifest, StageSource};
 pub use math::{Hitbox, Hurtbox, Rect, Vec2};
-pub use sim::{MatchState, RoundPhase, FIXED_DT, FIXED_HZ};
+pub use sim::{DomFragment, MatchState, RoundPhase, FIXED_DT, FIXED_HZ};
 
 #[cfg(test)]
 mod tests {
@@ -245,10 +247,14 @@ mod tests {
             },
             RawInput::default(),
         );
-        assert_eq!(state.fighters[0].held_prop_id, Some(2));
+        assert_eq!(state.fighters[0].held_prop_id(), Some(2));
+        assert_eq!(
+            state.fighters[0].held_prop.map(|p| p.kind),
+            Some(HeldPropKind::MeleeBar)
+        );
         assert!(!state.objects[1].intact);
 
-        // Release and press Grab again to hurl it as a projectile!
+        // Release and press Grab again to hurl it as a spear projectile!
         state.tick(RawInput::default(), RawInput::default());
         state.tick(
             RawInput {
@@ -257,8 +263,16 @@ mod tests {
             },
             RawInput::default(),
         );
-        assert_eq!(state.fighters[0].held_prop_id, None);
+        assert_eq!(state.fighters[0].held_prop_id(), None);
         assert_eq!(state.projectiles.len(), 1);
+        assert!(matches!(
+            state.projectiles[0].visual,
+            crate::sim::ProjectileVisual::UiProp {
+                object_id: 2,
+                is_spear: true,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -469,5 +483,198 @@ mod tests {
         }
         assert!(state.fighters[0].grounded);
         assert_eq!(state.fighters[0].standing_on_object, Some(18));
+    }
+
+    #[test]
+    fn chart_bar_swings_as_melee_bat_and_shatters_into_uv_fragments_on_third_hit() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Finance,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+
+        // Place Finance next to histogram bar #2 (x=310..338)
+        state.fighters[0].pos = Vec2::new(320.0, floor_y);
+        state.fighters[1].pos = Vec2::new(405.0, floor_y); // 85px away: outside bare Light jab, inside BatLight!
+
+        // Uproot the histogram bar as a 3-durability melee bat
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        let prop = state.fighters[0].held_prop.expect("equipped melee bar");
+        assert_eq!(prop.kind, HeldPropKind::MeleeBar);
+        assert_eq!(prop.durability, 3);
+
+        // Swing BatLight 3 times against P2 (keeping P2 within extended bat reach)
+        for expected_remaining in [2u8, 1u8, 0u8] {
+            state.fighters[0].pos = Vec2::new(320.0, floor_y);
+            state.fighters[1].pos = Vec2::new(405.0, floor_y);
+            state.fighters[1].hp = 1000.0;
+            state.fighters[1].status = FighterStatus::Idle;
+
+            let hp_before = state.fighters[1].hp;
+            state.tick(
+                RawInput {
+                    light: true,
+                    ..Default::default()
+                },
+                RawInput::default(),
+            );
+            for _ in 0..28 {
+                state.tick(RawInput::default(), RawInput::default());
+            }
+            assert!(
+                state.fighters[1].hp < hp_before,
+                "extended-reach bat swing should connect at 85px"
+            );
+            if expected_remaining > 0 {
+                assert_eq!(
+                    state.fighters[0].held_prop.map(|p| p.durability),
+                    Some(expected_remaining)
+                );
+            } else {
+                // 3rd hit shatters the bar into UV-sliced fragments!
+                assert!(state.fighters[0].held_prop.is_none());
+                assert!(
+                    state.fragments.len() >= 3,
+                    "shattered bar should spawn UV-sliced DomFragments"
+                );
+                let uv_area: f32 = state
+                    .fragments
+                    .iter()
+                    .filter(|f| f.object_id == 2)
+                    .map(|f| f.uv_rect.w * f.uv_rect.h)
+                    .sum();
+                assert!(
+                    (uv_area - 1.0).abs() < 1e-3,
+                    "UV sub-quads must partition [0,1]x[0,1] cleanly, got {uv_area}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn thrown_prop_and_broken_table_shatter_into_bouncing_uv_fragments() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Finance,
+            Department::Engineering,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+
+        // Place Finance right next to destructible data table #3 (x=620..880, hp=120)
+        state.fighters[0].pos = Vec2::new(720.0, floor_y);
+        state.fighters[1].pos = Vec2::new(1120.0, floor_y);
+
+        // Two Finance Q4 Audit Slams (Heavy) crack and shatter the 120 HP table!
+        for _ in 0..2 {
+            state.tick(
+                RawInput {
+                    heavy: true,
+                    ..Default::default()
+                },
+                RawInput::default(),
+            );
+            for _ in 0..42 {
+                state.tick(RawInput::default(), RawInput::default());
+            }
+        }
+        assert!(!state.objects[2].intact, "table #3 should be smashed");
+        let table_frags: Vec<_> = state
+            .fragments
+            .iter()
+            .filter(|f| f.object_id == 3)
+            .collect();
+        assert!(
+            table_frags.len() >= 6,
+            "broken table should spawn UV-sliced DomFragments"
+        );
+
+        // Step another 45 frames so falling fragments bounce on the arena floor
+        for _ in 0..45 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(
+            state.fragments.iter().any(|f| f.bounces >= 1),
+            "UV fragments should physically bounce on the floor/platforms"
+        );
+    }
+
+    #[test]
+    fn oversized_chart_container_cannot_be_grabbed_whole_and_individual_bar_is_picked() {
+        let cfg = MappingConfig::default_heuristic();
+        let mut chart_wrapper = ArenaObject::from_mapping(
+            33,
+            &cfg.mappings[1],
+            Rect::new(1887.0, 548.0, 1172.5, 555.8),
+            None,
+            None,
+            Some("Trucks needed and installed".to_string()),
+        );
+        chart_wrapper.physics.detach_on_grab = true;
+
+        let single_bar = ArenaObject::from_mapping(
+            73,
+            &cfg.mappings[2],
+            Rect::new(1978.0, 728.0, 61.0, 327.0),
+            None,
+            None,
+            Some("2027M01 Trucks Bar".to_string()),
+        );
+
+        let manifest = StageManifest {
+            title: "Vortex Fleet Chart".to_string(),
+            source_url: "https://vortex.example/pages/mine-fleet".to_string(),
+            viewport_width: 3072.0,
+            viewport_height: 1610.0,
+            device_pixel_ratio: 1.25,
+            floor_y: 1588.0,
+            background_path: "background.png".to_string(),
+            objects: vec![chart_wrapper, single_bar],
+        };
+
+        let mut state = MatchState::new(
+            manifest,
+            Department::Engineering,
+            Department::Finance,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+
+        // Normalization must disable detach_on_grab on the huge 1172x555 chart container!
+        assert!(!state.objects[0].data.physics.detach_on_grab);
+        assert!(state.objects[1].data.physics.detach_on_grab);
+        assert!(state.objects[1].data.is_melee_bar());
+
+        // Position P1 right at the bottom of the chart bar and press Grab
+        let bar_rect = state.objects[1].data.rect;
+        state.fighters[0].pos = Vec2::new(bar_rect.center().x, bar_rect.bottom() + 20.0);
+        state.fighters[0].grounded = false;
+
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+
+        // Chart container (id 33) stays 100% intact; individual bar (id 73) is equipped as MeleeBar!
+        assert!(state.objects[0].intact);
+        assert!(!state.objects[1].intact);
+        assert_eq!(state.fighters[0].held_prop_id(), Some(73));
+        assert_eq!(
+            state.fighters[0].held_prop.map(|p| p.kind),
+            Some(HeldPropKind::MeleeBar)
+        );
     }
 }

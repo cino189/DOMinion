@@ -1,18 +1,21 @@
 use crate::ai::AiController;
 use crate::config::ObjectRole;
 use crate::fighter::{
-    move_spec_for, Department, Facing, FighterState, FighterStatus, MoveKind,
+    move_spec_for, Department, Facing, FighterState, FighterStatus, HeldProp, HeldPropKind,
+    MoveKind, MoveSpec,
 };
 use crate::input::{BufferedAction, InputBuffer, RawInput};
 use crate::manifest::{ArenaObject, StageManifest};
 use crate::math::{Hitbox, Rect, Vec2, XorShift32};
 use serde::{Deserialize, Serialize};
+use std::f32::consts::FRAC_PI_2;
 
 pub const FIXED_HZ: f32 = 60.0;
 pub const FIXED_DT: f32 = 1.0 / FIXED_HZ;
 pub const GRAVITY: f32 = 1720.0;
 pub const ROUNDS_TO_WIN: u8 = 2;
 pub const ROUND_TIME_SECONDS: u32 = 99;
+pub const MAX_DOM_FRAGMENTS: usize = 96;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeArenaObject {
@@ -62,9 +65,25 @@ pub enum ProjectileVisual {
     UiProp {
         object_id: u32,
         sprite_path: Option<String>,
-        size: Vec2,
+        visual_size: Vec2,
+        is_spear: bool,
     },
     AuditShockwave,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DomFragment {
+    pub object_id: u32,
+    /// Normalized `[0.0..1.0]` UV sub-rectangle within the cropped DOM sprite texture.
+    pub uv_rect: Rect,
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub size: Vec2,
+    pub rotation: f32,
+    pub angular_vel: f32,
+    pub ttl: u16,
+    pub max_ttl: u16,
+    pub bounces: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,6 +170,7 @@ pub struct MatchState {
     pub ai: AiController,
     pub projectiles: Vec<Projectile>,
     pub firewalls: Vec<FirewallShield>,
+    pub fragments: Vec<DomFragment>,
     pub particles: Vec<Particle>,
     pub callouts: Vec<FloatingCallout>,
     pub round_number: u8,
@@ -198,6 +218,7 @@ impl MatchState {
             ai: AiController::default(),
             projectiles: Vec::new(),
             firewalls: Vec::new(),
+            fragments: Vec::new(),
             particles: Vec::new(),
             callouts: Vec::new(),
             round_number: 1,
@@ -248,6 +269,7 @@ impl MatchState {
         }
         self.projectiles.clear();
         self.firewalls.clear();
+        self.fragments.clear();
         self.particles.clear();
         self.callouts.clear();
         self.timer_frames = ROUND_TIME_SECONDS * 60;
@@ -385,6 +407,68 @@ impl MatchState {
                 obj.offset = Vec2::ZERO;
             }
         }
+
+        let floor_y = self.effective_floor_y();
+        let arena_w = self.manifest.viewport_width;
+
+        for frag in &mut self.fragments {
+            frag.vel.y += GRAVITY * 0.84 * FIXED_DT;
+            let half_ext = (frag.size.x.min(frag.size.y) * 0.42).max(3.0);
+            let prev_bottom = frag.pos.y + half_ext;
+            frag.pos += frag.vel * FIXED_DT;
+            frag.rotation += frag.angular_vel * FIXED_DT;
+
+            // Keep shattered DOM pieces inside the viewport walls
+            if frag.pos.x < half_ext + 8.0 {
+                frag.pos.x = half_ext + 8.0;
+                frag.vel.x = frag.vel.x.abs() * 0.55;
+            } else if frag.pos.x > arena_w - half_ext - 8.0 {
+                frag.pos.x = arena_w - half_ext - 8.0;
+                frag.vel.x = -frag.vel.x.abs() * 0.55;
+            }
+
+            // Bounce once or twice on intact solid dashboard cards/tables when descending
+            let mut bounced = false;
+            if frag.vel.y > 45.0 && frag.bounces < 2 {
+                for obj in &self.objects {
+                    if !obj.intact || !obj.data.physics.solid {
+                        continue;
+                    }
+                    let r = obj.data.rect;
+                    if frag.pos.x > r.left()
+                        && frag.pos.x < r.right()
+                        && prev_bottom <= r.top() + 8.0
+                        && frag.pos.y + half_ext >= r.top()
+                    {
+                        frag.pos.y = r.top() - half_ext;
+                        frag.vel.y = -frag.vel.y * 0.44;
+                        frag.vel.x *= 0.78;
+                        frag.angular_vel *= 0.72;
+                        frag.bounces = frag.bounces.saturating_add(1);
+                        bounced = true;
+                        break;
+                    }
+                }
+            }
+
+            // Bounce & clatter along the main arena floor
+            if !bounced && frag.pos.y + half_ext >= floor_y && frag.vel.y >= 0.0 {
+                frag.pos.y = floor_y - half_ext;
+                if frag.vel.y > 55.0 && frag.bounces < 4 {
+                    frag.vel.y = -frag.vel.y * 0.46;
+                    frag.vel.x *= 0.75;
+                    frag.angular_vel *= 0.70;
+                    frag.bounces = frag.bounces.saturating_add(1);
+                } else {
+                    frag.vel.y = 0.0;
+                    frag.vel.x *= 0.80;
+                    frag.angular_vel *= 0.65;
+                }
+            }
+
+            frag.ttl = frag.ttl.saturating_sub(1);
+        }
+        self.fragments.retain(|f| f.ttl > 0);
 
         for p in &mut self.particles {
             p.pos += p.vel * FIXED_DT;
@@ -531,7 +615,7 @@ impl MatchState {
                 self.start_special_move(slot, raw);
                 started_action = true;
             } else if !started_action && self.buffers[slot].consume(BufferedAction::Heavy) {
-                let spec = move_spec_for(dept, MoveKind::Heavy);
+                let spec = self.select_attack_spec(slot, MoveKind::Heavy);
                 self.fighters[slot].status = FighterStatus::Attack {
                     spec,
                     frame: 0,
@@ -540,7 +624,7 @@ impl MatchState {
                 };
                 started_action = true;
             } else if !started_action && self.buffers[slot].consume(BufferedAction::Light) {
-                let spec = move_spec_for(dept, MoveKind::Light);
+                let spec = self.select_attack_spec(slot, MoveKind::Light);
                 self.fighters[slot].status = FighterStatus::Attack {
                     spec,
                     frame: 0,
@@ -782,51 +866,64 @@ impl MatchState {
         let pos = self.fighters[slot].pos;
         let dept = self.fighters[slot].department;
 
-        // If already holding a UI prop, hurl it across the viewport!
-        if let Some(held_id) = self.fighters[slot].held_prop_id.take() {
-            if let Some(obj) = self.objects.iter_mut().find(|o| o.data.id == held_id) {
+        // If already holding a UI prop, hurl it across the viewport (spear throw for chart bars, spinning yeet for cards)!
+        if let Some(held) = self.fighters[slot].held_prop.take() {
+            if let Some(obj) = self.objects.iter_mut().find(|o| o.data.id == held.object_id) {
                 obj.grabbed_by = None;
-                let affinity_bonus = if obj
-                    .data
-                    .interactions
-                    .character_affinity
-                    .iter()
-                    .any(|a| a.eq_ignore_ascii_case(dept.affinity_tag()))
-                {
-                    1.25
-                } else {
-                    1.0
-                };
-                let dmg = obj.data.interactions.throw_damage * 2.4 * affinity_bonus;
+                let dmg = obj.data.interactions.throw_damage * 2.4 * held.affinity_bonus;
                 let kb = obj.data.interactions.throw_knockback;
-                let spin = if obj.data.interactions.throw_spin {
-                    dir * 9.5
-                } else {
-                    0.0
-                };
-                let size = Vec2::new(
-                    obj.data.rect.w.clamp(24.0, 140.0),
-                    obj.data.rect.h.clamp(18.0, 90.0),
-                );
                 let sprite_path = obj.data.sprite_path.clone();
+                let visual_size = held.size;
 
-                self.projectiles.push(Projectile {
-                    owner_slot: slot as u8,
-                    pos: Vec2::new(pos.x + dir * 42.0, pos.y - 62.0),
-                    vel: Vec2::new(dir * 610.0, -135.0),
-                    size,
-                    damage: dmg,
-                    knockback: kb,
-                    rotation: 0.0,
-                    spin_speed: spin,
-                    ttl_frames: 160,
-                    gravity_scale: 0.28,
-                    visual: ProjectileVisual::UiProp {
-                        object_id: held_id,
-                        sprite_path,
-                        size,
-                    },
-                });
+                if held.kind == HeldPropKind::MeleeBar {
+                    let long_side = visual_size.x.max(visual_size.y).clamp(36.0, 145.0);
+                    let short_side = visual_size.x.min(visual_size.y).clamp(16.0, 48.0);
+                    let vel = Vec2::new(dir * 735.0, -55.0);
+                    let rotation = spear_rotation(visual_size, vel, dir);
+
+                    self.projectiles.push(Projectile {
+                        owner_slot: slot as u8,
+                        pos: Vec2::new(pos.x + dir * 44.0, pos.y - 66.0),
+                        vel,
+                        size: Vec2::new(long_side, short_side),
+                        damage: dmg * 1.15,
+                        knockback: kb * 1.12,
+                        rotation,
+                        spin_speed: 0.0,
+                        ttl_frames: 165,
+                        gravity_scale: 0.14,
+                        visual: ProjectileVisual::UiProp {
+                            object_id: held.object_id,
+                            sprite_path,
+                            visual_size,
+                            is_spear: true,
+                        },
+                    });
+                } else {
+                    let spin = if obj.data.interactions.throw_spin {
+                        dir * 9.5
+                    } else {
+                        0.0
+                    };
+                    self.projectiles.push(Projectile {
+                        owner_slot: slot as u8,
+                        pos: Vec2::new(pos.x + dir * 42.0, pos.y - 62.0),
+                        vel: Vec2::new(dir * 610.0, -135.0),
+                        size: visual_size,
+                        damage: dmg,
+                        knockback: kb,
+                        rotation: 0.0,
+                        spin_speed: spin,
+                        ttl_frames: 160,
+                        gravity_scale: 0.28,
+                        visual: ProjectileVisual::UiProp {
+                            object_id: held.object_id,
+                            sprite_path,
+                            visual_size,
+                            is_spear: false,
+                        },
+                    });
+                }
             }
 
             let spec = move_spec_for(dept, MoveKind::PropGrabThrow);
@@ -836,26 +933,37 @@ impl MatchState {
                 hit_connected: true,
                 spawned_effect: true,
             };
-            self.spawn_callout(
-                Vec2::new(pos.x, pos.y - 102.0),
-                "DOM YEET!",
-                [255, 210, 90, 255],
-            );
+            let (label, col) = if held.kind == HeldPropKind::MeleeBar {
+                ("SPEAR THROW!", [120, 255, 190, 255])
+            } else {
+                ("DOM YEET!", [255, 210, 90, 255])
+            };
+            self.spawn_callout(Vec2::new(pos.x, pos.y - 102.0), label, col);
             return true;
         }
 
-        // Otherwise search for an adjacent intact grab-eligible UI element!
-        let reach = self.fighters[slot].body_rect().expand(42.0);
+        // Otherwise search for an adjacent intact grab-eligible UI element (prioritizing chart bars)!
+        let reach = self.fighters[slot].body_rect().expand(48.0);
         let fighter_center = reach.center();
+        let standing_on = self.fighters[slot].standing_on_object;
         let mut best_idx: Option<(usize, f32)> = None;
         for (idx, obj) in self.objects.iter().enumerate() {
+            let is_oversized = (obj.data.rect.w > 260.0 && obj.data.rect.h > 140.0)
+                || obj.data.rect.w > self.manifest.viewport_width * 0.30;
             let grabbable = obj.intact
                 && obj.grabbed_by.is_none()
+                && standing_on != Some(obj.data.id)
+                && (!is_oversized || obj.data.is_melee_bar())
                 && (obj.data.role == ObjectRole::ProjectileAmmo || obj.data.physics.detach_on_grab);
             if grabbable && obj.data.rect.intersects(reach) {
-                let d = (obj.data.rect.center() - fighter_center).length();
-                if best_idx.map(|(_, best_d)| d < best_d).unwrap_or(true) {
-                    best_idx = Some((idx, d));
+                let raw_d = (obj.data.rect.center() - fighter_center).length();
+                let score = if obj.data.is_melee_bar() {
+                    raw_d * 0.65
+                } else {
+                    raw_d
+                };
+                if best_idx.map(|(_, best_s)| score < best_s).unwrap_or(true) {
+                    best_idx = Some((idx, score));
                 }
             }
         }
@@ -863,15 +971,54 @@ impl MatchState {
         if let Some((idx, _)) = best_idx {
             let obj_id = self.objects[idx].data.id;
             let obj_center = self.objects[idx].data.rect.center();
+            let raw_rect = self.objects[idx].data.rect;
+            let is_bar = self.objects[idx].data.is_melee_bar();
+            let affinity_bonus = if self.objects[idx]
+                .data
+                .interactions
+                .character_affinity
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(dept.affinity_tag()))
+            {
+                1.25
+            } else {
+                1.0
+            };
+            let kind = if is_bar {
+                HeldPropKind::MeleeBar
+            } else {
+                HeldPropKind::ThrowableCard
+            };
+            let size = if is_bar {
+                Vec2::new(raw_rect.w.clamp(14.0, 136.0), raw_rect.h.clamp(14.0, 136.0))
+            } else {
+                Vec2::new(raw_rect.w.clamp(24.0, 140.0), raw_rect.h.clamp(18.0, 92.0))
+            };
+
             self.objects[idx].intact = false;
             self.objects[idx].grabbed_by = Some(slot as u8);
-            self.fighters[slot].held_prop_id = Some(obj_id);
+            self.fighters[slot].held_prop = Some(HeldProp {
+                object_id: obj_id,
+                kind,
+                durability: 3,
+                max_durability: 3,
+                size,
+                affinity_bonus,
+            });
             self.spawn_dust(obj_center, 6);
-            self.spawn_callout(
-                Vec2::new(pos.x, pos.y - 102.0),
-                "RIPPED DOM!",
-                [130, 235, 255, 255],
-            );
+            if is_bar {
+                self.spawn_callout(
+                    Vec2::new(pos.x, pos.y - 102.0),
+                    "BAR EQUIPPED! (3x)",
+                    [115, 255, 175, 255],
+                );
+            } else {
+                self.spawn_callout(
+                    Vec2::new(pos.x, pos.y - 102.0),
+                    "RIPPED DOM!",
+                    [130, 235, 255, 255],
+                );
+            }
             return true;
         }
 
@@ -1009,19 +1156,82 @@ impl MatchState {
         }
     }
 
+    fn select_attack_spec(&self, slot: usize, base_kind: MoveKind) -> MoveSpec {
+        let dept = self.fighters[slot].department;
+        if let Some(prop) = self.fighters[slot].held_prop {
+            if prop.kind == HeldPropKind::MeleeBar {
+                let bat_kind = match base_kind {
+                    MoveKind::Light => MoveKind::BatLight,
+                    MoveKind::Heavy => MoveKind::BatHeavy,
+                    other => other,
+                };
+                let mut spec = move_spec_for(dept, bat_kind);
+                spec.damage *= prop.affinity_bonus;
+                spec.chip_damage *= prop.affinity_bonus;
+                return spec;
+            }
+        }
+        move_spec_for(dept, base_kind)
+    }
+
+    fn consume_held_bat_durability(&mut self, slot: usize, contact_pt: Vec2) {
+        let dir = self.fighters[slot].facing.sign();
+        let Some(mut prop) = self.fighters[slot].held_prop else {
+            return;
+        };
+        if prop.kind != HeldPropKind::MeleeBar {
+            return;
+        }
+        prop.durability = prop.durability.saturating_sub(1);
+        if prop.durability == 0 {
+            self.fighters[slot].held_prop = None;
+            if let Some(obj) = self.objects.iter_mut().find(|o| o.data.id == prop.object_id) {
+                obj.grabbed_by = None;
+            }
+            self.screen_shake = self.screen_shake.max(7.0);
+            self.spawn_uv_shatter(
+                prop.object_id,
+                contact_pt,
+                prop.size,
+                dir * 0.55,
+                Vec2::new(dir * 175.0, -145.0),
+                6,
+            );
+            self.spawn_callout(
+                Vec2::new(contact_pt.x, contact_pt.y - 28.0),
+                "BAR SHATTERED!",
+                [255, 195, 85, 255],
+            );
+        } else {
+            self.fighters[slot].held_prop = Some(prop);
+        }
+    }
+
     fn resolve_melee_hits(&mut self) {
         let hb0 = self.fighters[0].active_hitbox();
         let hb1 = self.fighters[1].active_hitbox();
+        let mut bat_used = [false; 2];
 
-        // Also allow heavy melee attacks to damage destructible HazardProps (like data tables!)
-        if let Some(hb) = hb0 {
-            if hb.is_heavy {
-                self.damage_arena_objects_in_rect(hb.rect, hb.damage * 0.45);
-            }
-        }
-        if let Some(hb) = hb1 {
-            if hb.is_heavy {
-                self.damage_arena_objects_in_rect(hb.rect, hb.damage * 0.45);
+        // Allow heavy melee attacks and bat swings to damage destructible HazardProps (on their first active frame)
+        for (slot, maybe_hb) in [(0usize, hb0), (1usize, hb1)] {
+            let Some(hb) = maybe_hb else {
+                continue;
+            };
+            if let FighterStatus::Attack { spec, frame, .. } = self.fighters[slot].status {
+                let is_bat = matches!(spec.kind, MoveKind::BatLight | MoveKind::BatHeavy);
+                if frame == spec.startup_frames + 1 && (hb.is_heavy || is_bat) {
+                    let mult = if spec.kind == MoveKind::BatHeavy {
+                        0.95
+                    } else if hb.is_heavy {
+                        0.70
+                    } else {
+                        0.50
+                    };
+                    if self.damage_arena_objects_in_rect(hb.rect, hb.damage * mult) > 0 && is_bat {
+                        bat_used[slot] = true;
+                        self.consume_held_bat_durability(slot, hb.rect.center());
+                    }
+                }
             }
         }
 
@@ -1036,16 +1246,29 @@ impl MatchState {
                 continue;
             }
 
+            let mut is_bat_swing = false;
             // Mark attack hit_connected so a single swing only hits once
             if let FighterStatus::Attack {
+                spec,
                 ref mut hit_connected,
                 ..
             } = self.fighters[attacker].status
             {
                 *hit_connected = true;
+                is_bat_swing = matches!(spec.kind, MoveKind::BatLight | MoveKind::BatHeavy);
             }
 
+            let contact_pt = hb
+                .rect
+                .intersection(hurt.rect)
+                .map(|r| r.center())
+                .unwrap_or_else(|| hurt.rect.center());
+
             self.apply_hit_to_fighter(attacker, defender, hb);
+
+            if is_bat_swing && !bat_used[attacker] {
+                self.consume_held_bat_durability(attacker, contact_pt);
+            }
         }
     }
 
@@ -1215,11 +1438,35 @@ impl MatchState {
             }
             proj.vel.y += GRAVITY * proj.gravity_scale * FIXED_DT;
             proj.pos += proj.vel * FIXED_DT;
-            proj.rotation += proj.spin_speed * FIXED_DT;
+            if let ProjectileVisual::UiProp {
+                visual_size,
+                is_spear: true,
+                ..
+            } = proj.visual
+            {
+                let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                proj.rotation = spear_rotation(visual_size, proj.vel, dir);
+            } else {
+                proj.rotation += proj.spin_speed * FIXED_DT;
+            }
 
-            if proj.pos.x < -80.0 || proj.pos.x > arena_w + 80.0 || proj.pos.y > floor_y + 30.0 {
-                if matches!(proj.visual, ProjectileVisual::UiProp { .. }) && proj.pos.y >= floor_y {
-                    self.spawn_prop_shards(Vec2::new(proj.pos.x, floor_y), 8);
+            if proj.pos.x < -80.0 || proj.pos.x > arena_w + 80.0 || proj.pos.y >= floor_y {
+                if let ProjectileVisual::UiProp {
+                    object_id,
+                    visual_size,
+                    ..
+                } = proj.visual
+                {
+                    if proj.pos.y >= floor_y {
+                        self.spawn_uv_shatter(
+                            object_id,
+                            Vec2::new(proj.pos.x, floor_y - visual_size.y.min(36.0) * 0.4),
+                            visual_size,
+                            proj.rotation,
+                            Vec2::new(proj.vel.x * 0.35, -110.0),
+                            8,
+                        );
+                    }
                 }
                 continue;
             }
@@ -1237,6 +1484,21 @@ impl MatchState {
             }
             if absorbed_by_firewall {
                 self.spawn_sparks(proj.pos, ParticleKind::BlockSpark, 8);
+                if let ProjectileVisual::UiProp {
+                    object_id,
+                    visual_size,
+                    ..
+                } = proj.visual
+                {
+                    self.spawn_uv_shatter(
+                        object_id,
+                        proj.pos,
+                        visual_size,
+                        proj.rotation,
+                        Vec2::new(-proj.vel.x * 0.25, -120.0),
+                        8,
+                    );
+                }
                 continue;
             }
 
@@ -1256,11 +1518,26 @@ impl MatchState {
                         knockback: Vec2::new(dir * proj.knockback, -120.0),
                         is_heavy: matches!(proj.visual, ProjectileVisual::UiProp { .. }),
                         unblockable_grab: false,
-                        knockdown: false,
+                        knockdown: matches!(
+                            proj.visual,
+                            ProjectileVisual::UiProp { is_spear: true, .. }
+                        ),
                     };
                     self.apply_hit_to_fighter(attacker_slot, enemy_slot, hb);
-                    if matches!(proj.visual, ProjectileVisual::UiProp { .. }) {
-                        self.spawn_prop_shards(proj.pos, 10);
+                    if let ProjectileVisual::UiProp {
+                        object_id,
+                        visual_size,
+                        ..
+                    } = proj.visual
+                    {
+                        self.spawn_uv_shatter(
+                            object_id,
+                            proj.pos,
+                            visual_size,
+                            proj.rotation,
+                            Vec2::new(proj.vel.x * 0.22, -135.0),
+                            9,
+                        );
                     }
                     continue;
                 }
@@ -1272,14 +1549,16 @@ impl MatchState {
         self.projectiles = remaining;
     }
 
-    fn damage_arena_objects_in_rect(&mut self, zone: Rect, damage: f32) {
-        let mut broken_centers: Vec<(Vec2, u32)> = Vec::new();
+    fn damage_arena_objects_in_rect(&mut self, zone: Rect, damage: f32) -> usize {
+        let mut hit_count = 0usize;
+        let mut broken_props: Vec<(u32, Vec2, Vec2, usize)> = Vec::new();
         let mut max_shake = 0.0f32;
 
         for obj in &mut self.objects {
             if !obj.intact || !obj.data.rect.intersects(zone) {
                 continue;
             }
+            hit_count += 1;
             obj.shake_frames = 10;
             max_shake = max_shake.max(obj.data.interactions.heavy_hit_shake);
 
@@ -1289,9 +1568,11 @@ impl MatchState {
                 if obj.hp <= 0.0 {
                     obj.hp = 0.0;
                     obj.intact = false;
-                    broken_centers.push((
+                    broken_props.push((
+                        obj.data.id,
                         obj.data.rect.center(),
-                        obj.data.interactions.smash_fragments.max(8),
+                        Vec2::new(obj.data.rect.w, obj.data.rect.h),
+                        obj.data.interactions.smash_fragments.max(10) as usize,
                     ));
                 }
             }
@@ -1300,10 +1581,19 @@ impl MatchState {
         if max_shake > 0.0 {
             self.screen_shake = self.screen_shake.max(max_shake);
         }
-        for (center, count) in broken_centers {
-            self.spawn_prop_shards(center, count as usize);
+        for (obj_id, center, size, count) in broken_props {
+            self.spawn_uv_shatter(
+                obj_id,
+                center,
+                size,
+                0.0,
+                Vec2::new(0.0, -95.0),
+                count,
+            );
             self.spawn_callout(center, "TABLE DROPPED!", [255, 160, 80, 255]);
         }
+
+        hit_count
     }
 
     fn check_round_end(&mut self) {
@@ -1396,6 +1686,83 @@ impl MatchState {
         }
     }
 
+    /// Slices a cropped DOM element into an `cols x rows` UV grid of rotating, bouncing fragments.
+    pub fn spawn_uv_shatter(
+        &mut self,
+        object_id: u32,
+        origin_center: Vec2,
+        full_size: Vec2,
+        base_rotation: f32,
+        impact_vel: Vec2,
+        target_fragments: usize,
+    ) {
+        let target = target_fragments.clamp(4, 16);
+        let w = full_size.x.clamp(16.0, 420.0);
+        let h = full_size.y.clamp(14.0, 260.0);
+        let aspect = w / h.max(1.0);
+
+        let (cols, rows) = if aspect >= 2.2 {
+            let r = if target >= 10 { 2 } else { 1 };
+            ((target / r).clamp(3, 6), r)
+        } else if aspect <= 0.55 {
+            let c = if target >= 10 { 2 } else { 1 };
+            (c, (target / c).clamp(3, 6))
+        } else {
+            let c = if target >= 10 { 4 } else { 3 };
+            let r = if target >= 8 { 3 } else { 2 };
+            (c, r)
+        };
+
+        let du = 1.0 / cols as f32;
+        let dv = 1.0 / rows as f32;
+        let piece_w = (w * du).max(6.0);
+        let piece_h = (h * dv).max(6.0);
+        let (sin_a, cos_a) = base_rotation.sin_cos();
+
+        for gy in 0..rows {
+            for gx in 0..cols {
+                let u0 = gx as f32 * du;
+                let v0 = gy as f32 * dv;
+                let nx = (gx as f32 + 0.5) * du - 0.5;
+                let ny = (gy as f32 + 0.5) * dv - 0.5;
+                let lx = nx * w;
+                let ly = ny * h;
+
+                let world_offset = Vec2::new(lx * cos_a - ly * sin_a, lx * sin_a + ly * cos_a);
+                let radial_x = nx * 260.0 + self.rng.next_signed() * 115.0;
+                let radial_y = ny * 180.0 - 145.0 - self.rng.next_f32() * 175.0;
+                let vel = Vec2::new(
+                    impact_vel.x + radial_x,
+                    (impact_vel.y + radial_y).min(-55.0),
+                );
+                let spin_dir = if (gx + gy) % 2 == 0 { 1.0 } else { -1.0 };
+                let angular_vel = spin_dir * (5.5 + self.rng.next_f32() * 11.5);
+                let ttl = 76 + (self.rng.next_u32() % 22) as u16;
+
+                self.fragments.push(DomFragment {
+                    object_id,
+                    uv_rect: Rect::new(u0, v0, du, dv),
+                    pos: origin_center + world_offset,
+                    vel,
+                    size: Vec2::new(piece_w, piece_h),
+                    rotation: base_rotation,
+                    angular_vel,
+                    ttl,
+                    max_ttl: ttl,
+                    bounces: 0,
+                });
+            }
+        }
+
+        if self.fragments.len() > MAX_DOM_FRAGMENTS {
+            let excess = self.fragments.len() - MAX_DOM_FRAGMENTS;
+            self.fragments.drain(0..excess);
+        }
+
+        // Add a few bright micro-sparks at the fracture center for crisp visual feedback
+        self.spawn_prop_shards(origin_center, 4);
+    }
+
     fn spawn_prop_shards(&mut self, pt: Vec2, count: usize) {
         for _ in 0..count {
             let vx = self.rng.next_signed() * 310.0;
@@ -1419,5 +1786,15 @@ impl MatchState {
             ttl: 52,
             color_rgba,
         });
+    }
+}
+
+fn spear_rotation(visual_size: Vec2, vel: Vec2, dir: f32) -> f32 {
+    let pitch = (vel.y / vel.x.abs().max(1.0)).atan();
+    if visual_size.y > visual_size.x {
+        // Vertical histogram bar: rotate 90 deg so its top points nose-first along flight!
+        dir * (FRAC_PI_2 + pitch)
+    } else {
+        dir * pitch
     }
 }
