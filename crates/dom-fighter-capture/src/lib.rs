@@ -678,18 +678,12 @@ fn capture_session_to_bundle(
 
         let px = (item.x * scale_x).round().max(0.0) as u32;
         let py = (item.y * scale_y).round().max(0.0) as u32;
-        let mut pw = (item.w * scale_x).round().max(1.0) as u32;
-        let mut ph = (item.h * scale_y).round().max(1.0) as u32;
-
         if px >= img_w || py >= img_h {
             continue;
         }
-        if px + pw > img_w {
-            pw = img_w - px;
-        }
-        if py + ph > img_h {
-            ph = img_h - py;
-        }
+        // Clamp instead of `px + pw > img_w`: a huge DOM rect saturates to u32::MAX and would overflow.
+        let pw = ((item.w * scale_x).round().max(1.0) as u32).min(img_w - px);
+        let ph = ((item.h * scale_y).round().max(1.0) as u32).min(img_h - py);
         if pw < 4 || ph < 4 {
             continue;
         }
@@ -836,7 +830,8 @@ pub fn detect_bitmap_chart_bars(
     rw: u32,
     rh: u32,
 ) -> Vec<DetectedBitmapBar> {
-    if rw < 60 || rh < 40 || rx + rw > img.width() || ry + rh > img.height() {
+    let fits = |start: u32, len: u32, max: u32| start.checked_add(len).is_some_and(|end| end <= max);
+    if rw < 60 || rh < 40 || !fits(rx, rw, img.width()) || !fits(ry, rh, img.height()) {
         return Vec::new();
     }
 

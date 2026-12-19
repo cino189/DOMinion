@@ -105,24 +105,28 @@ pub fn http_get_raw(endpoint_url: &str) -> Result<String> {
         }
     }
 
-    let raw = String::from_utf8_lossy(&buf);
-    let (headers_part, body) = raw
-        .split_once("\r\n\r\n")
-        .ok_or_else(|| anyhow!("malformed HTTP response from CDP endpoint"))?;
+    // Work on bytes: Content-Length and chunk sizes count bytes, and slicing a lossily-decoded
+    // `str` at those offsets can land mid-character and panic.
+    let h_end = header_end.ok_or_else(|| anyhow!("malformed HTTP response from CDP endpoint"))?;
+    let headers_part = String::from_utf8_lossy(&buf[..h_end - 4]);
+    let body = &buf[h_end..];
 
     let status_line = headers_part.lines().next().unwrap_or_default();
     if !status_line.contains(" 200") {
-        bail!("CDP HTTP endpoint returned non-200 status: {status_line} ({body})");
+        bail!(
+            "CDP HTTP endpoint returned non-200 status: {status_line} ({})",
+            String::from_utf8_lossy(body)
+        );
     }
 
-    if is_chunked {
+    let body = if is_chunked {
         decode_chunked_body(body)
     } else if let Some(exp_len) = expected_body_len {
-        let end = exp_len.min(body.len());
-        Ok(body[..end].trim().to_string())
+        body[..exp_len.min(body.len())].to_vec()
     } else {
-        Ok(body.trim().to_string())
-    }
+        body.to_vec()
+    };
+    Ok(String::from_utf8_lossy(&body).trim().to_string())
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -131,21 +135,27 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
-fn decode_chunked_body(mut rest: &str) -> Result<String> {
-    let mut out = String::new();
-    while let Some((len_hex, after_len)) = rest.split_once("\r\n") {
-        let chunk_len = usize::from_str_radix(len_hex.trim(), 16).unwrap_or(0);
+fn decode_chunked_body(mut rest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(line_end) = find_subslice(rest, b"\r\n") {
+        let len_hex = String::from_utf8_lossy(&rest[..line_end]);
+        // Chunk extensions (`1a;name=value`) may follow the size.
+        let len_hex = len_hex.split(';').next().unwrap_or_default().trim();
+        let chunk_len = usize::from_str_radix(len_hex, 16).unwrap_or(0);
+        let after_len = &rest[line_end + 2..];
         if chunk_len == 0 {
             break;
         }
         if after_len.len() < chunk_len {
-            out.push_str(after_len);
+            out.extend_from_slice(after_len);
             break;
         }
-        out.push_str(&after_len[..chunk_len]);
-        rest = after_len[chunk_len..].trim_start_matches("\r\n");
+        out.extend_from_slice(&after_len[..chunk_len]);
+        rest = after_len[chunk_len..]
+            .strip_prefix(b"\r\n")
+            .unwrap_or(&after_len[chunk_len..]);
     }
-    Ok(out)
+    out
 }
 
 pub fn list_page_targets(cdp_base_url: &str) -> Result<Vec<CdpTargetInfo>> {
@@ -271,5 +281,27 @@ mod tests {
         assert!(start.elapsed() < Duration::from_millis(500));
         assert!(body.contains("Chrome/159.0"));
         let _ = handle.join();
+    }
+
+    #[test]
+    fn chunked_body_with_multibyte_utf8_does_not_panic() {
+        // 3-byte chunks split the 2-byte "é" characters mid-codepoint.
+        let body = r#"{"title":"Café Résumé"}"#.as_bytes();
+        let mut raw = Vec::new();
+        for chunk in body.chunks(3) {
+            raw.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
+            raw.extend_from_slice(chunk);
+            raw.extend_from_slice(b"\r\n");
+        }
+        raw.extend_from_slice(b"0\r\n\r\n");
+        assert_eq!(decode_chunked_body(&raw), body);
+    }
+
+    #[test]
+    fn chunked_body_with_bogus_lengths_does_not_panic() {
+        for raw in ["ffff\r\nshort", "zz\r\nabc", "3\r\nab", "2;ext=1\r\nok\r\n0\r\n\r\n", ""] {
+            let _ = decode_chunked_body(raw.as_bytes());
+        }
+        assert_eq!(decode_chunked_body(b"2;ext=1\r\nok\r\n0\r\n\r\n"), b"ok");
     }
 }
