@@ -255,7 +255,7 @@ mod tests {
         );
         assert!(!state.objects[1].intact);
 
-        // Release and press Grab again to hurl it as a spear projectile!
+        // Release, then press Grab again to start charging a throw...
         state.tick(RawInput::default(), RawInput::default());
         state.tick(
             RawInput {
@@ -264,6 +264,11 @@ mod tests {
             },
             RawInput::default(),
         );
+        assert!(state.fighters[0].throw_charge_ratio().is_some());
+        assert!(state.projectiles.is_empty());
+
+        // ...and release it to hurl the bar as a spear projectile!
+        state.tick(RawInput::default(), RawInput::default());
         assert_eq!(state.fighters[0].held_prop_id(), None);
         assert_eq!(state.projectiles.len(), 1);
         assert!(matches!(
@@ -274,6 +279,87 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn special_move_goes_on_cooldown_after_use() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Sales,
+            Department::Finance,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        state.fighters[0].pos = Vec2::new(200.0, 660.0);
+        state.fighters[1].pos = Vec2::new(900.0, 660.0);
+        let special = RawInput {
+            special: true,
+            ..Default::default()
+        };
+
+        state.tick(special, RawInput::default());
+        assert!(matches!(
+            state.fighters[0].status,
+            FighterStatus::Attack { spec, .. } if spec.kind == MoveKind::Special
+        ));
+        assert!(!state.fighters[0].special_ready());
+
+        // Let the move finish, then try again: still cooling down, so nothing starts.
+        for _ in 0..60 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        state.tick(special, RawInput::default());
+        assert!(!matches!(
+            state.fighters[0].status,
+            FighterStatus::Attack { spec, .. } if spec.kind == MoveKind::Special
+        ));
+
+        // After the full cooldown the special is available again.
+        for _ in 0..Department::Sales.special_cooldown_frames() {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[0].special_ready());
+    }
+
+    #[test]
+    fn bigger_dom_props_hit_harder() {
+        use crate::fighter::prop_size_damage_factor;
+        let icon = prop_size_damage_factor(Vec2::new(20.0, 16.0));
+        let button = prop_size_damage_factor(Vec2::new(70.0, 35.0));
+        let card = prop_size_damage_factor(Vec2::new(240.0, 135.0));
+        assert!(icon < button && button < card, "{icon} {button} {card}");
+        assert!(prop_size_damage_factor(Vec2::new(f32::NAN, 10.0)).is_finite());
+    }
+
+    #[test]
+    fn longer_grab_hold_throws_faster() {
+        let launch_speed = |hold_ticks: u16| {
+            let mut state = MatchState::new(
+                sample_manifest(),
+                Department::Finance,
+                Department::Sales,
+                false,
+            );
+            state.phase = RoundPhase::Fighting;
+            state.fighters[0].pos = Vec2::new(320.0, 660.0);
+            state.fighters[1].pos = Vec2::new(1100.0, 660.0);
+            let grab = RawInput {
+                grab: true,
+                ..Default::default()
+            };
+            state.tick(grab, RawInput::default());
+            assert!(state.fighters[0].held_prop.is_some());
+            state.tick(RawInput::default(), RawInput::default());
+            for _ in 0..hold_ticks {
+                state.tick(grab, RawInput::default());
+            }
+            state.tick(RawInput::default(), RawInput::default());
+            assert_eq!(state.projectiles.len(), 1);
+            state.projectiles[0].vel.x.abs()
+        };
+        let tap = launch_speed(1);
+        let charged = launch_speed(30);
+        assert!(charged > tap + 200.0, "tap={tap} charged={charged}");
     }
 
     #[test]
@@ -793,13 +879,22 @@ mod tests {
         state.fighters[1].pos = Vec2::new(1230.0, 260.0);
         state.fighters[1].grounded = false;
         state.fighters[0].facing = Facing::Right;
-        state.tick(
-            RawInput {
-                grab: true,
-                ..Default::default()
-            },
-            RawInput::default(),
-        );
+        // Hold Grab until the throw auto-releases at full Worms-style power
+        for _ in 0..=crate::fighter::MAX_THROW_CHARGE_FRAMES + 2 {
+            if !state.projectiles.is_empty() {
+                break;
+            }
+            // Keep P2 parked high above so it neither intercepts the throw nor flips P1's facing
+            state.fighters[1].pos = Vec2::new(1230.0, 260.0);
+            state.fighters[1].vel = Vec2::new(0.0, 0.0);
+            state.tick(
+                RawInput {
+                    grab: true,
+                    ..Default::default()
+                },
+                RawInput::default(),
+            );
+        }
         assert_eq!(state.projectiles.len(), 1);
         assert!(state.projectiles[0].vel.x > 0.0);
 

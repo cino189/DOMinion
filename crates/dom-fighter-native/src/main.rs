@@ -1,4 +1,5 @@
 mod gamepad;
+mod fighter_sprites;
 mod render;
 
 use anyhow::{Context, Result};
@@ -8,6 +9,7 @@ use dom_fighter_core::{Department, MatchState, RawInput, StageManifest, FIXED_DT
 use egui::{ColorImage, Context as EguiContext, Key, TextureOptions};
 use image::{imageops::FilterType, DynamicImage};
 use gamepad::Gamepads;
+use fighter_sprites::FighterSprites;
 use render::{draw_match, StageTextures};
 use std::collections::HashMap;
 use std::fs;
@@ -54,9 +56,9 @@ struct PlayArgs {
     #[arg(long, default_value = "finance")]
     p2: String,
 
-    /// Start in local 2-player split keyboard mode instead of 1P vs CPU
+    /// Start in 1P vs CPU mode instead of local 2-player (also toggleable with F2 / Back)
     #[arg(long)]
-    two_player: bool,
+    cpu: bool,
 
     /// Show live AABB hitboxes, hurtboxes, and DOM platform colliders (also toggleable with F3)
     #[arg(long)]
@@ -73,7 +75,7 @@ fn main() -> Result<()> {
                     stage_bundle: args.output,
                     p1: "engineering".to_string(),
                     p2: "finance".to_string(),
-                    two_player: false,
+                    cpu: false,
                     debug_hitboxes: false,
                 })?;
             }
@@ -133,7 +135,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
         }
     }
 
-    let state = MatchState::new(manifest, p1_dept, p2_dept, !args.two_player);
+    let state = MatchState::new(manifest, p1_dept, p2_dept, args.cpu);
     let win_w = state.manifest.viewport_width.clamp(960.0, 1440.0);
     let win_h = state.manifest.viewport_height.clamp(600.0, 900.0);
     let title = format!("DOM Fighter — {}", state.manifest.title);
@@ -164,6 +166,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
                 textures: StageTextures {
                     background: None,
                     object_sprites: HashMap::new(),
+                    fighters: None,
                 },
                 debug_hitboxes,
                 gamepads: Gamepads::new(),
@@ -187,9 +190,17 @@ fn upload_textures(ctx: &EguiContext, pending: PendingStageImages) -> StageTextu
         let tex = ctx.load_texture(format!("prop_{id}"), ci, TextureOptions::LINEAR);
         object_sprites.insert(id, tex);
     }
+    let fighters = match FighterSprites::load(ctx) {
+        Ok(sprites) => Some(sprites),
+        Err(e) => {
+            eprintln!("fighter sprites unavailable, using procedural fighters: {e:#}");
+            None
+        }
+    };
     StageTextures {
         background,
         object_sprites,
+        fighters,
     }
 }
 

@@ -1,3 +1,4 @@
+use crate::fighter_sprites::FighterSprites;
 use dom_fighter_core::fighter::{
     Department, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
 };
@@ -16,6 +17,7 @@ use std::f32::consts::FRAC_PI_2;
 pub struct StageTextures {
     pub background: Option<TextureHandle>,
     pub object_sprites: HashMap<u32, TextureHandle>,
+    pub fighters: Option<FighterSprites>,
 }
 
 #[derive(Clone, Copy)]
@@ -97,7 +99,11 @@ pub fn draw_match(
             Color32::WHITE,
         );
     } else {
-        painter.rect_filled(stage_rect, CornerRadius::ZERO, Color32::from_rgb(24, 30, 44));
+        painter.rect_filled(
+            stage_rect,
+            CornerRadius::ZERO,
+            Color32::from_rgb(24, 30, 44),
+        );
     }
 
     // Subtle arena floor baseline
@@ -106,7 +112,10 @@ pub fn draw_match(
     let floor_right = tf.pt(CoreVec2::new(state.manifest.viewport_width, floor_y));
     painter.line_segment(
         [floor_left, floor_right],
-        Stroke::new(2.0 * tf.scale.max(0.6), Color32::from_rgba_unmultiplied(60, 190, 255, 85)),
+        Stroke::new(
+            2.0 * tf.scale.max(0.6),
+            Color32::from_rgba_unmultiplied(60, 190, 255, 85),
+        ),
     );
 
     // 2. Cropped Static DOM Elements (Platforms, attached ProjectileAmmo, HazardProps) & Ghost Slots
@@ -144,7 +153,9 @@ pub fn draw_match(
             } else {
                 let fill = match obj.data.role {
                     ObjectRole::Platform => Color32::from_rgba_unmultiplied(45, 70, 110, 210),
-                    ObjectRole::ProjectileAmmo => Color32::from_rgba_unmultiplied(50, 175, 145, 220),
+                    ObjectRole::ProjectileAmmo => {
+                        Color32::from_rgba_unmultiplied(50, 175, 145, 220)
+                    }
                     ObjectRole::HazardProp => Color32::from_rgba_unmultiplied(125, 70, 65, 220),
                 };
                 painter.rect_filled(screen_r, CornerRadius::same(4), fill);
@@ -176,14 +187,25 @@ pub fn draw_match(
                 let pct = (obj.hp / obj.data.physics.max_hp).clamp(0.0, 1.0);
                 let bar_bg = Rect::from_min_size(
                     Pos2::new(screen_r.left() + 4.0, screen_r.top() - 8.0 * tf.scale),
-                    Vec2::new((screen_r.width() - 8.0).max(20.0), (5.0 * tf.scale).max(3.0)),
+                    Vec2::new(
+                        (screen_r.width() - 8.0).max(20.0),
+                        (5.0 * tf.scale).max(3.0),
+                    ),
                 );
-                painter.rect_filled(bar_bg, CornerRadius::same(2), Color32::from_black_alpha(180));
+                painter.rect_filled(
+                    bar_bg,
+                    CornerRadius::same(2),
+                    Color32::from_black_alpha(180),
+                );
                 let bar_fg = Rect::from_min_size(
                     bar_bg.min,
                     Vec2::new(bar_bg.width() * pct, bar_bg.height()),
                 );
-                painter.rect_filled(bar_fg, CornerRadius::same(2), Color32::from_rgb(255, 115, 70));
+                painter.rect_filled(
+                    bar_fg,
+                    CornerRadius::same(2),
+                    Color32::from_rgb(255, 115, 70),
+                );
             }
 
             if debug_hitboxes {
@@ -424,12 +446,21 @@ fn draw_fighter(
     );
 
     // Parry / Hit flash override
-    let flash_white = matches!(f.status, FighterStatus::Hitstun { frames_left } if frames_left % 4 >= 2);
+    let flash_white =
+        matches!(f.status, FighterStatus::Hitstun { frames_left } if frames_left % 4 >= 2);
     let main_fill = if flash_white {
         Color32::from_rgb(255, 240, 240)
     } else {
         suit_col
     };
+
+    let sprites = textures.fighters.as_ref().filter(|fs| fs.has(f.department));
+    if let Some(fs) = sprites {
+        fs.draw(painter, tf, f, pose, flash_white);
+        if pose == Pose::Ko {
+            return;
+        }
+    }
 
     if pose == Pose::Ko {
         // Knocked down horizontal silhouette
@@ -448,163 +479,190 @@ fn draw_fighter(
     }
 
     let bob = match pose {
+        _ if sprites.is_some() => 0.0,
         Pose::Idle => ((f.anim_tick as f32 * 0.14).sin()) * 2.5 * s,
         Pose::Move => ((f.anim_tick as f32 * 0.42).sin()).abs() * -4.0 * s,
         _ => 0.0,
     };
-
-    // Legs / stride animation
-    let stride = if pose == Pose::Move {
-        ((f.anim_tick as f32 * 0.42).sin()) * 10.0 * s
-    } else if matches!(pose, Pose::LightAttack | Pose::HeavySpecial) {
-        7.0 * s
-    } else {
-        4.0 * s
-    };
-    let leg_w = (11.0 * s).max(4.0);
-    let leg_h = (28.0 * s).max(8.0);
-    for sign in [-1.0f32, 1.0f32] {
-        let lx = body.center().x + sign * (8.0 * s + stride * sign * 0.35);
-        let leg_rect = Rect::from_min_size(
-            Pos2::new(lx - leg_w * 0.5, body.bottom() - leg_h),
-            Vec2::new(leg_w, leg_h),
-        );
-        painter.rect_filled(leg_rect, CornerRadius::same(3), Color32::from_rgb(24, 28, 38));
-    }
 
     // Torso (suit / tech hoodie)
     let torso_rect = Rect::from_min_max(
         Pos2::new(body.left() + 3.0 * s, body.top() + 24.0 * s + bob),
         Pos2::new(body.right() - 3.0 * s, body.bottom() - 22.0 * s),
     );
-    painter.rect(
-        torso_rect,
-        CornerRadius::same(6),
-        main_fill,
-        Stroke::new((2.0 * s).max(1.2), accent_col),
-        StrokeKind::Inside,
-    );
-
-    // Corporate Tie / Tech Zipper strip
-    let tie_x = torso_rect.center().x + dir * 4.0 * s;
-    painter.rect_filled(
-        Rect::from_min_size(
-            Pos2::new(tie_x - 3.0 * s, torso_rect.top() + 4.0 * s),
-            Vec2::new((6.0 * s).max(2.5), torso_rect.height() * 0.65),
-        ),
-        CornerRadius::same(2),
-        accent_col,
-    );
-
     // Head + Department signature accessory
     let head_r = (13.5 * s).max(6.0);
     let head_center = Pos2::new(
         body.center().x + dir * 2.0 * s,
         torso_rect.top() - head_r * 0.78,
     );
-    painter.circle(
-        head_center,
-        head_r,
-        if flash_white {
-            Color32::WHITE
-        } else {
-            Color32::from_rgb(238, 206, 182)
-        },
-        Stroke::new(1.5, Color32::from_rgb(25, 30, 42)),
-    );
-
-    match f.department {
-        Department::Engineering => {
-            // Hoodie cowl + glowing cyan glasses
-            let visor = Rect::from_center_size(
-                Pos2::new(head_center.x + dir * 5.0 * s, head_center.y - 1.0 * s),
-                Vec2::new(13.0 * s, 5.5 * s),
-            );
-            painter.rect_filled(visor, CornerRadius::same(2), accent_col);
-        }
-        Department::Finance => {
-            // Green banker's visor brim
-            let brim = Rect::from_center_size(
-                Pos2::new(head_center.x + dir * 6.0 * s, head_center.y - 5.5 * s),
-                Vec2::new(18.0 * s, 5.0 * s),
-            );
-            painter.rect_filled(brim, CornerRadius::same(2), Color32::from_rgb(50, 220, 120));
-        }
-        Department::Sales => {
-            // Slick pompadour hair + headset mic
-            let hair = Rect::from_center_size(
-                Pos2::new(head_center.x, head_center.y - head_r * 0.82),
-                Vec2::new(head_r * 1.6, 7.0 * s),
-            );
-            painter.rect_filled(hair, CornerRadius::same(3), Color32::from_rgb(45, 32, 24));
-        }
-        Department::HrLegal => {
-            // Sharp frames + policy badge
-            let glasses = Rect::from_center_size(
-                Pos2::new(head_center.x + dir * 5.0 * s, head_center.y - 1.0 * s),
-                Vec2::new(12.0 * s, 4.5 * s),
-            );
-            painter.rect_stroke(
-                glasses,
-                CornerRadius::same(1),
-                Stroke::new(1.5, accent_col),
-                StrokeKind::Inside,
-            );
-        }
-    }
-
-    // Pose-specific arms / guard shield / attack streak
-    match pose {
-        Pose::Block => {
-            let shield_col = if matches!(f.status, FighterStatus::ParryStance { .. }) {
-                Color32::from_rgba_unmultiplied(120, 230, 255, 165)
-            } else {
-                Color32::from_rgba_unmultiplied(200, 220, 255, 95)
-            };
+    if sprites.is_some() {
+        if matches!(f.status, FighterStatus::ParryStance { .. }) {
             let guard_rect = Rect::from_center_size(
-                Pos2::new(torso_rect.center().x + dir * 18.0 * s, torso_rect.center().y),
+                Pos2::new(
+                    torso_rect.center().x + dir * 22.0 * s,
+                    torso_rect.center().y,
+                ),
                 Vec2::new(14.0 * s, torso_rect.height() * 1.15),
             );
             painter.rect(
                 guard_rect,
                 CornerRadius::same(5),
-                shield_col,
+                Color32::from_rgba_unmultiplied(120, 230, 255, 120),
                 Stroke::new(2.0, aura_col),
                 StrokeKind::Inside,
             );
         }
-        Pose::LightAttack => {
-            let arm_rect = Rect::from_center_size(
-                Pos2::new(
-                    torso_rect.center().x + dir * 34.0 * s,
-                    torso_rect.top() + 12.0 * s,
-                ),
-                Vec2::new(42.0 * s, 11.0 * s),
+    } else {
+        // Legs / stride animation
+        let stride = if pose == Pose::Move {
+            ((f.anim_tick as f32 * 0.42).sin()) * 10.0 * s
+        } else if matches!(pose, Pose::LightAttack | Pose::HeavySpecial) {
+            7.0 * s
+        } else {
+            4.0 * s
+        };
+        let leg_w = (11.0 * s).max(4.0);
+        let leg_h = (28.0 * s).max(8.0);
+        for sign in [-1.0f32, 1.0f32] {
+            let lx = body.center().x + sign * (8.0 * s + stride * sign * 0.35);
+            let leg_rect = Rect::from_min_size(
+                Pos2::new(lx - leg_w * 0.5, body.bottom() - leg_h),
+                Vec2::new(leg_w, leg_h),
             );
-            painter.rect_filled(arm_rect, CornerRadius::same(4), accent_col);
-        }
-        Pose::HeavySpecial => {
-            let slash_rect = Rect::from_center_size(
-                Pos2::new(
-                    torso_rect.center().x + dir * 42.0 * s,
-                    torso_rect.center().y - 4.0 * s,
-                ),
-                Vec2::new(58.0 * s, 24.0 * s),
-            );
-            painter.rect(
-                slash_rect,
-                CornerRadius::same(6),
-                Color32::from_rgba_unmultiplied(aura_col.r(), aura_col.g(), aura_col.b(), 155),
-                Stroke::new(2.0, Color32::WHITE),
-                StrokeKind::Inside,
+            painter.rect_filled(
+                leg_rect,
+                CornerRadius::same(3),
+                Color32::from_rgb(24, 28, 38),
             );
         }
-        _ => {
-            let fist = Pos2::new(
-                torso_rect.center().x + dir * 15.0 * s,
-                torso_rect.center().y + 2.0 * s,
-            );
-            painter.circle_filled(fist, (5.5 * s).max(2.5), accent_col);
+
+        painter.rect(
+            torso_rect,
+            CornerRadius::same(6),
+            main_fill,
+            Stroke::new((2.0 * s).max(1.2), accent_col),
+            StrokeKind::Inside,
+        );
+
+        // Corporate Tie / Tech Zipper strip
+        let tie_x = torso_rect.center().x + dir * 4.0 * s;
+        painter.rect_filled(
+            Rect::from_min_size(
+                Pos2::new(tie_x - 3.0 * s, torso_rect.top() + 4.0 * s),
+                Vec2::new((6.0 * s).max(2.5), torso_rect.height() * 0.65),
+            ),
+            CornerRadius::same(2),
+            accent_col,
+        );
+
+        painter.circle(
+            head_center,
+            head_r,
+            if flash_white {
+                Color32::WHITE
+            } else {
+                Color32::from_rgb(238, 206, 182)
+            },
+            Stroke::new(1.5, Color32::from_rgb(25, 30, 42)),
+        );
+
+        match f.department {
+            Department::Engineering => {
+                // Hoodie cowl + glowing cyan glasses
+                let visor = Rect::from_center_size(
+                    Pos2::new(head_center.x + dir * 5.0 * s, head_center.y - 1.0 * s),
+                    Vec2::new(13.0 * s, 5.5 * s),
+                );
+                painter.rect_filled(visor, CornerRadius::same(2), accent_col);
+            }
+            Department::Finance => {
+                // Green banker's visor brim
+                let brim = Rect::from_center_size(
+                    Pos2::new(head_center.x + dir * 6.0 * s, head_center.y - 5.5 * s),
+                    Vec2::new(18.0 * s, 5.0 * s),
+                );
+                painter.rect_filled(brim, CornerRadius::same(2), Color32::from_rgb(50, 220, 120));
+            }
+            Department::Sales => {
+                // Slick pompadour hair + headset mic
+                let hair = Rect::from_center_size(
+                    Pos2::new(head_center.x, head_center.y - head_r * 0.82),
+                    Vec2::new(head_r * 1.6, 7.0 * s),
+                );
+                painter.rect_filled(hair, CornerRadius::same(3), Color32::from_rgb(45, 32, 24));
+            }
+            Department::HrLegal => {
+                // Sharp frames + policy badge
+                let glasses = Rect::from_center_size(
+                    Pos2::new(head_center.x + dir * 5.0 * s, head_center.y - 1.0 * s),
+                    Vec2::new(12.0 * s, 4.5 * s),
+                );
+                painter.rect_stroke(
+                    glasses,
+                    CornerRadius::same(1),
+                    Stroke::new(1.5, accent_col),
+                    StrokeKind::Inside,
+                );
+            }
+        }
+
+        // Pose-specific arms / guard shield / attack streak
+        match pose {
+            Pose::Block => {
+                let shield_col = if matches!(f.status, FighterStatus::ParryStance { .. }) {
+                    Color32::from_rgba_unmultiplied(120, 230, 255, 165)
+                } else {
+                    Color32::from_rgba_unmultiplied(200, 220, 255, 95)
+                };
+                let guard_rect = Rect::from_center_size(
+                    Pos2::new(
+                        torso_rect.center().x + dir * 18.0 * s,
+                        torso_rect.center().y,
+                    ),
+                    Vec2::new(14.0 * s, torso_rect.height() * 1.15),
+                );
+                painter.rect(
+                    guard_rect,
+                    CornerRadius::same(5),
+                    shield_col,
+                    Stroke::new(2.0, aura_col),
+                    StrokeKind::Inside,
+                );
+            }
+            Pose::LightAttack => {
+                let arm_rect = Rect::from_center_size(
+                    Pos2::new(
+                        torso_rect.center().x + dir * 34.0 * s,
+                        torso_rect.top() + 12.0 * s,
+                    ),
+                    Vec2::new(42.0 * s, 11.0 * s),
+                );
+                painter.rect_filled(arm_rect, CornerRadius::same(4), accent_col);
+            }
+            Pose::HeavySpecial => {
+                let slash_rect = Rect::from_center_size(
+                    Pos2::new(
+                        torso_rect.center().x + dir * 42.0 * s,
+                        torso_rect.center().y - 4.0 * s,
+                    ),
+                    Vec2::new(58.0 * s, 24.0 * s),
+                );
+                painter.rect(
+                    slash_rect,
+                    CornerRadius::same(6),
+                    Color32::from_rgba_unmultiplied(aura_col.r(), aura_col.g(), aura_col.b(), 155),
+                    Stroke::new(2.0, Color32::WHITE),
+                    StrokeKind::Inside,
+                );
+            }
+            _ => {
+                let fist = Pos2::new(
+                    torso_rect.center().x + dir * 15.0 * s,
+                    torso_rect.center().y + 2.0 * s,
+                );
+                painter.circle_filled(fist, (5.5 * s).max(2.5), accent_col);
+            }
         }
     }
 
@@ -637,7 +695,11 @@ fn draw_fighter(
     } else {
         Color32::from_rgb(255, 115, 125)
     };
-    let tag_y = head_center.y - head_r - 10.0 * s;
+    let head_top = match sprites {
+        Some(fs) => fs.head_top_y(tf, f),
+        None => head_center.y - head_r,
+    };
+    let tag_y = head_top - 10.0 * s;
     painter.text(
         Pos2::new(head_center.x, tag_y),
         Align2::CENTER_BOTTOM,
@@ -666,6 +728,45 @@ fn draw_fighter(
                 }
             }
         }
+    }
+
+    // Worms-style throw power meter while the grab button is held
+    if let Some(power) = f.throw_charge_ratio() {
+        let bar_w = 64.0 * s;
+        let bar_h = 8.0 * s;
+        let bar = Rect::from_center_size(
+            Pos2::new(head_center.x, tag_y - 32.0 * s),
+            Vec2::new(bar_w, bar_h),
+        );
+        painter.rect(
+            bar,
+            CornerRadius::same(2),
+            Color32::from_rgba_unmultiplied(16, 18, 28, 220),
+            Stroke::new(1.2, Color32::WHITE),
+            StrokeKind::Outside,
+        );
+        // Green -> yellow -> red as the throw gets stronger
+        let r = (power * 2.0).min(1.0);
+        let g = (2.0 - power * 2.0).min(1.0);
+        let fill_col = Color32::from_rgb((70.0 + 185.0 * r) as u8, (70.0 + 170.0 * g) as u8, 60);
+        painter.rect_filled(
+            Rect::from_min_size(bar.min, Vec2::new(bar_w * power, bar_h)),
+            CornerRadius::same(2),
+            fill_col,
+        );
+        // Arrow on the leading edge shows the throw direction
+        let dir = f.facing.sign();
+        let tip_x = if dir > 0.0 { bar.right() + 9.0 * s } else { bar.left() - 9.0 * s };
+        let base_x = tip_x - dir * 7.0 * s;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(tip_x, bar.center().y),
+                Pos2::new(base_x, bar.top() - 2.0 * s),
+                Pos2::new(base_x, bar.bottom() + 2.0 * s),
+            ],
+            fill_col,
+            Stroke::NONE,
+        ));
     }
 }
 
@@ -705,8 +806,8 @@ fn draw_held_prop(
                         dir * (0.35 - 1.05 * t)
                     } else if frame < spec.startup_frames + spec.active_frames {
                         swing_active = true;
-                        let active_t = (frame - spec.startup_frames) as f32
-                            / spec.active_frames.max(1) as f32;
+                        let active_t =
+                            (frame - spec.startup_frames) as f32 / spec.active_frames.max(1) as f32;
                         dir * (-0.55 + 2.15 * active_t)
                     } else {
                         let rec_t = (frame - spec.startup_frames - spec.active_frames) as f32
@@ -735,24 +836,26 @@ fn draw_held_prop(
 
             if swing_active {
                 let tip = grip + barrel_dir * (length * 0.92);
-                let trail_start = Pos2::new(
-                    grip.x + dir * length * 0.35,
-                    grip.y - length * 0.78,
-                );
-                let trail_mid = Pos2::new(
-                    grip.x + dir * length * 0.95,
-                    grip.y - length * 0.25,
-                );
+                let trail_start = Pos2::new(grip.x + dir * length * 0.35, grip.y - length * 0.78);
+                let trail_mid = Pos2::new(grip.x + dir * length * 0.95, grip.y - length * 0.25);
                 painter.line_segment(
                     [trail_start, trail_mid],
                     Stroke::new(
                         (5.0 * s).max(2.0),
-                        Color32::from_rgba_unmultiplied(aura_col.r(), aura_col.g(), aura_col.b(), 135),
+                        Color32::from_rgba_unmultiplied(
+                            aura_col.r(),
+                            aura_col.g(),
+                            aura_col.b(),
+                            135,
+                        ),
                     ),
                 );
                 painter.line_segment(
                     [trail_mid, tip],
-                    Stroke::new((6.5 * s).max(2.5), Color32::from_rgba_unmultiplied(255, 255, 255, 200)),
+                    Stroke::new(
+                        (6.5 * s).max(2.5),
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 200),
+                    ),
                 );
             }
 
@@ -817,7 +920,6 @@ fn draw_projectile(
     textures: &StageTextures,
 ) {
     let center = tf.pt(proj.pos);
-    let size = Vec2::new(proj.size.x * tf.scale, proj.size.y * tf.scale);
 
     match &proj.visual {
         ProjectileVisual::UiProp {
@@ -871,50 +973,6 @@ fn draw_projectile(
                 );
             }
         }
-        ProjectileVisual::SpreadsheetCell { text } => {
-            let r = Rect::from_center_size(center, size);
-            painter.rect(
-                r,
-                CornerRadius::same(3),
-                Color32::from_rgb(235, 255, 242),
-                Stroke::new(2.0, Color32::from_rgb(30, 155, 85)),
-                StrokeKind::Inside,
-            );
-            painter.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                text,
-                FontId::new((11.0 * tf.scale).clamp(9.0, 15.0), FontFamily::Monospace),
-                Color32::from_rgb(16, 85, 45),
-            );
-        }
-        ProjectileVisual::RedactedBar => {
-            let r = Rect::from_center_size(center, size);
-            painter.rect(
-                r,
-                CornerRadius::same(2),
-                Color32::from_rgb(14, 14, 18),
-                Stroke::new(1.5, Color32::from_rgb(240, 70, 90)),
-                StrokeKind::Inside,
-            );
-            painter.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                "REDACTED",
-                FontId::new((10.5 * tf.scale).clamp(8.5, 14.0), FontFamily::Monospace),
-                Color32::from_rgb(245, 85, 100),
-            );
-        }
-        ProjectileVisual::AuditShockwave => {
-            let r = Rect::from_center_size(center, size);
-            painter.rect(
-                r,
-                CornerRadius::same(8),
-                Color32::from_rgba_unmultiplied(95, 245, 165, 130),
-                Stroke::new(2.0, Color32::from_rgb(160, 255, 200)),
-                StrokeKind::Inside,
-            );
-        }
     }
 }
 
@@ -950,7 +1008,14 @@ fn draw_dom_fragment(
         );
     } else {
         let fallback_fill = Color32::from_rgba_unmultiplied(195, 215, 240, (220.0 * fade) as u8);
-        draw_rotated_solid_quad(painter, center, size, frag.rotation, fallback_fill, Some(rim));
+        draw_rotated_solid_quad(
+            painter,
+            center,
+            size,
+            frag.rotation,
+            fallback_fill,
+            Some(rim),
+        );
     }
 }
 
@@ -1098,7 +1163,10 @@ fn draw_arcade_hud(
     );
 
     // Player 1 & Player 2 Health Bars
-    let p1_rect = Rect::from_min_size(Pos2::new(stage_rect.left() + pad, top_y), Vec2::new(bar_w, bar_h));
+    let p1_rect = Rect::from_min_size(
+        Pos2::new(stage_rect.left() + pad, top_y),
+        Vec2::new(bar_w, bar_h),
+    );
     let p2_rect = Rect::from_min_size(
         Pos2::new(stage_rect.right() - pad - bar_w, top_y),
         Vec2::new(bar_w, bar_h),
@@ -1156,10 +1224,14 @@ fn draw_arcade_hud(
         CornerRadius::ZERO,
         Color32::from_rgba_unmultiplied(10, 14, 22, 205),
     );
-    let mode_txt = if state.p2_ai_enabled { "1P vs CPU" } else { "LOCAL 2P (Arrows + ,./;)" };
+    let mode_txt = if state.p2_ai_enabled {
+        "1P vs CPU"
+    } else {
+        "LOCAL 2P (Arrows + ,./;)"
+    };
     let hb_txt = if debug_hitboxes { "ON" } else { "OFF" };
     let legend = format!(
-        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip & Throw   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
+        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
     );
     painter.text(
         footer_rect.center(),
@@ -1193,7 +1265,10 @@ fn draw_health_bar(
         let w = rect.width() * pct;
         if align_right_to_center {
             // Drain toward center (classic SF2 style!)
-            Rect::from_min_size(Pos2::new(rect.right() - w, rect.top()), Vec2::new(w, rect.height()))
+            Rect::from_min_size(
+                Pos2::new(rect.right() - w, rect.top()),
+                Vec2::new(w, rect.height()),
+            )
         } else {
             Rect::from_min_size(rect.min, Vec2::new(w, rect.height()))
         }
@@ -1229,9 +1304,15 @@ fn draw_health_bar(
         format!("{stars}  {} :{role_prefix}", f.department.display_name())
     };
     let (label_pos, align) = if align_right_to_center {
-        (Pos2::new(rect.left(), rect.bottom() + 4.0 * s), Align2::LEFT_TOP)
+        (
+            Pos2::new(rect.left(), rect.bottom() + 4.0 * s),
+            Align2::LEFT_TOP,
+        )
     } else {
-        (Pos2::new(rect.right(), rect.bottom() + 4.0 * s), Align2::RIGHT_TOP)
+        (
+            Pos2::new(rect.right(), rect.bottom() + 4.0 * s),
+            Align2::RIGHT_TOP,
+        )
     };
 
     // Drop shadow behind HUD label so it's readable over bright white web pages!
@@ -1251,15 +1332,54 @@ fn draw_health_bar(
         FontId::new(12.5 * s, FontFamily::Monospace),
         Color32::WHITE,
     );
+
+    // Special-move cooldown gauge, on the opposite end of the label strip
+    let gauge_w = (rect.width() * 0.30).min(140.0 * s);
+    let gauge_h = 9.0 * s;
+    let gauge_x = if align_right_to_center {
+        label_bg.right() - gauge_w - 6.0 * s
+    } else {
+        label_bg.left() + 6.0 * s
+    };
+    let gauge = Rect::from_min_size(
+        Pos2::new(gauge_x, label_bg.center().y - gauge_h * 0.5),
+        Vec2::new(gauge_w, gauge_h),
+    );
+    let ready = f.special_ready();
+    let progress = f.special_cooldown_progress();
+    painter.rect(
+        gauge,
+        CornerRadius::same(2),
+        Color32::from_rgba_unmultiplied(30, 34, 48, 230),
+        Stroke::new(1.0, Color32::from_rgb(120, 130, 155)),
+        StrokeKind::Outside,
+    );
+    let fill = Rect::from_min_size(gauge.min, Vec2::new(gauge.width() * progress, gauge.height()));
+    let fill_col = if ready {
+        Color32::from_rgb(255, 205, 70)
+    } else {
+        Color32::from_rgb(95, 140, 220)
+    };
+    painter.rect_filled(fill, CornerRadius::same(2), fill_col);
+    let sp_txt = if ready {
+        "SPECIAL READY".to_string()
+    } else {
+        format!("SP {:.1}s", f.special_cooldown_frames as f32 / FIXED_HZ)
+    };
+    painter.text(
+        gauge.center(),
+        Align2::CENTER_CENTER,
+        sp_txt,
+        FontId::new((8.5 * s).max(7.5), FontFamily::Monospace),
+        if ready {
+            Color32::from_rgb(40, 28, 8)
+        } else {
+            Color32::WHITE
+        },
+    );
 }
 
-fn draw_center_banner(
-    painter: &Painter,
-    stage_rect: Rect,
-    headline: &str,
-    subline: &str,
-    s: f32,
-) {
+fn draw_center_banner(painter: &Painter, stage_rect: Rect, headline: &str, subline: &str, s: f32) {
     let box_rect = Rect::from_center_size(
         Pos2::new(stage_rect.center().x, stage_rect.center().y - 24.0 * s),
         Vec2::new((540.0 * s).min(stage_rect.width() * 0.88), 86.0 * s),

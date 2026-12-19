@@ -606,6 +606,7 @@ dependencies = [
  "egui",
  "gilrs",
  "image",
+ "serde",
  "serde_json",
 ]
 

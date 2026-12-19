@@ -18,4 +18,5 @@ eframe = { workspace = true }
 egui = { workspace = true }
 gilrs = "0.11.2"
 image = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }

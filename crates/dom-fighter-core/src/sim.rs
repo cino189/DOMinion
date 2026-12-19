@@ -1,8 +1,8 @@
 use crate::ai::AiController;
 use crate::config::ObjectRole;
 use crate::fighter::{
-    move_spec_for, Department, Facing, FighterState, FighterStatus, HeldProp, HeldPropKind,
-    MoveKind, MoveSpec,
+    move_spec_for, prop_size_damage_factor, Department, Facing, FighterState, FighterStatus,
+    HeldProp, HeldPropKind, MoveKind, MoveSpec, MAX_THROW_CHARGE_FRAMES,
 };
 use crate::input::{BufferedAction, InputBuffer, RawInput};
 use crate::manifest::{ArenaObject, StageManifest};
@@ -109,15 +109,13 @@ impl RuntimeArenaObject {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ProjectileVisual {
-    SpreadsheetCell { text: String },
-    RedactedBar,
     UiProp {
         object_id: u32,
         sprite_path: Option<String>,
         visual_size: Vec2,
         is_spear: bool,
+        heavy_knockdown: bool,
     },
-    AuditShockwave,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -584,9 +582,14 @@ impl MatchState {
                         } else {
                             -1.0
                         };
-                        let mass = self.objects[idx].data.physics.mass.clamp(0.7, 2.5);
-                        let dmg = ((hit_speed * 0.085) * mass).clamp(28.0, 82.0);
-                        let kb = (hit_speed * 0.48).clamp(190.0, 420.0);
+                        let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
+                        let size_mult = prop_size_damage_factor(Vec2::new(
+                            self.objects[idx].data.rect.w,
+                            self.objects[idx].data.rect.h,
+                        ));
+                        let dmg = ((hit_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                        let kb =
+                            (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
                         let shatter = hit_speed > 540.0;
                         let hb = Hitbox {
                             rect: prop_rect.expand(16.0),
@@ -615,9 +618,15 @@ impl MatchState {
                         continue;
                     } else if aabb_hit && effective_speed >= 155.0 {
                         let dir = if pre_vel.x >= 0.0 { 1.0 } else { -1.0 };
-                        let mass = self.objects[idx].data.physics.mass.clamp(0.7, 2.5);
-                        let dmg = ((effective_speed * 0.085) * mass).clamp(28.0, 82.0);
-                        let kb = (effective_speed * 0.48).clamp(190.0, 420.0);
+                        let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
+                        let size_mult = prop_size_damage_factor(Vec2::new(
+                            self.objects[idx].data.rect.w,
+                            self.objects[idx].data.rect.h,
+                        ));
+                        let dmg =
+                            ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                        let kb = (effective_speed * 0.46 * (0.80 + 0.25 * size_mult))
+                            .clamp(170.0, 460.0);
                         let shatter = effective_speed > 540.0;
                         let hb = Hitbox {
                             rect: prop_rect,
@@ -711,6 +720,8 @@ impl MatchState {
         if self.fighters[slot].drop_through_frames > 0 {
             self.fighters[slot].drop_through_frames -= 1;
         }
+        self.fighters[slot].special_cooldown_frames =
+            self.fighters[slot].special_cooldown_frames.saturating_sub(1);
 
         let raw = self.buffers[slot].current();
         let dept = self.fighters[slot].department;
@@ -798,6 +809,31 @@ impl MatchState {
                     };
                 }
             }
+            FighterStatus::ChargingThrow { frames } => {
+                if self.fighters[slot].held_prop.is_none() {
+                    self.fighters[slot].status = FighterStatus::Idle;
+                } else {
+                    if self.fighters[slot].grounded {
+                        self.fighters[slot].vel.x *= 0.76;
+                    }
+                    let axis = raw.axis_x();
+                    if axis < 0.0 {
+                        self.fighters[slot].facing = Facing::Left;
+                    } else if axis > 0.0 {
+                        self.fighters[slot].facing = Facing::Right;
+                    }
+
+                    if !raw.grab {
+                        self.launch_charged_prop_throw(slot, frames, raw);
+                    } else if frames >= MAX_THROW_CHARGE_FRAMES {
+                        self.launch_charged_prop_throw(slot, MAX_THROW_CHARGE_FRAMES, raw);
+                    } else {
+                        self.fighters[slot].status = FighterStatus::ChargingThrow {
+                            frames: frames.saturating_add(1),
+                        };
+                    }
+                }
+            }
             FighterStatus::Ko => {}
             FighterStatus::Idle | FighterStatus::Walk | FighterStatus::Crouch => {}
         }
@@ -808,12 +844,34 @@ impl MatchState {
             let mut started_action = false;
 
             if self.buffers[slot].consume(BufferedAction::Grab) {
-                started_action = self.try_prop_grab_or_throw(slot);
+                started_action = self.try_prop_grab_or_start_throw(slot, raw);
             }
 
             if !started_action && self.buffers[slot].consume(BufferedAction::Special) {
-                self.start_special_move(slot, raw);
-                started_action = true;
+                if self.fighters[slot].special_ready() {
+                    self.start_special_move(slot, raw);
+                    let cd = dept.special_cooldown_frames();
+                    self.fighters[slot].special_cooldown_frames = cd;
+                    self.fighters[slot].special_cooldown_max = cd;
+                    started_action = true;
+                } else {
+                    let secs = self.fighters[slot].special_cooldown_frames as f32 / FIXED_HZ;
+                    let already_shown = self
+                        .callouts
+                        .iter()
+                        .any(|c| c.text.starts_with("COOLDOWN"));
+                    if !already_shown {
+                        let head = Vec2::new(
+                            self.fighters[slot].pos.x,
+                            self.fighters[slot].pos.y - 102.0,
+                        );
+                        self.spawn_callout(
+                            head,
+                            &format!("COOLDOWN {secs:.1}s"),
+                            [255, 170, 90, 255],
+                        );
+                    }
+                }
             } else if !started_action && self.buffers[slot].consume(BufferedAction::Heavy) {
                 let spec = self.select_attack_spec(slot, MoveKind::Heavy);
                 self.fighters[slot].status = FighterStatus::Attack {
@@ -922,10 +980,13 @@ impl MatchState {
 
     fn start_special_move(&mut self, slot: usize, raw: RawInput) {
         let dept = self.fighters[slot].department;
+        let dir = self.fighters[slot].facing.sign();
         match dept {
             Department::HrLegal => {
-                // Down + Special throws a [REDACTED] bar; neutral Special enters Policy Freeze counter stance!
+                // Down + Special (or airborne Special) lands a close-range "Cease & Desist" gavel slam;
+                // neutral grounded Special enters "Policy Freeze" counter-parry stance!
                 if raw.down || !self.fighters[slot].grounded {
+                    self.fighters[slot].vel.x = dir * 185.0;
                     let spec = move_spec_for(dept, MoveKind::Special);
                     self.fighters[slot].status = FighterStatus::Attack {
                         spec,
@@ -934,7 +995,7 @@ impl MatchState {
                         spawned_effect: false,
                     };
                 } else {
-                    self.fighters[slot].status = FighterStatus::ParryStance { frames_left: 24 };
+                    self.fighters[slot].status = FighterStatus::ParryStance { frames_left: 26 };
                     let head = Vec2::new(
                         self.fighters[slot].pos.x,
                         self.fighters[slot].pos.y - 96.0,
@@ -944,7 +1005,6 @@ impl MatchState {
             }
             Department::Sales => {
                 // Lunge forward during Close-the-Deal command grab!
-                let dir = self.fighters[slot].facing.sign();
                 self.fighters[slot].vel.x = dir * 420.0;
                 let spec = move_spec_for(dept, MoveKind::Special);
                 self.fighters[slot].status = FighterStatus::Attack {
@@ -954,7 +1014,18 @@ impl MatchState {
                     spawned_effect: false,
                 };
             }
-            _ => {
+            Department::Finance => {
+                // Short advancing step into Forensic Audit golden ledger smash!
+                self.fighters[slot].vel.x = dir * 210.0;
+                let spec = move_spec_for(dept, MoveKind::Special);
+                self.fighters[slot].status = FighterStatus::Attack {
+                    spec,
+                    frame: 0,
+                    hit_connected: false,
+                    spawned_effect: false,
+                };
+            }
+            Department::Engineering => {
                 let spec = move_spec_for(dept, MoveKind::Special);
                 self.fighters[slot].status = FighterStatus::Attack {
                     spec,
@@ -973,7 +1044,7 @@ impl MatchState {
 
         match (dept, kind) {
             (Department::Engineering, MoveKind::Special) => {
-                // Deploy temporary Hotfix Firewall barrier!
+                // Deploy temporary close-quarters Hotfix Firewall barrier right in front of Engineering!
                 self.firewalls.retain(|fw| fw.owner_slot != slot as u8);
                 let fw_x = if dir > 0.0 {
                     pos.x + 42.0
@@ -993,206 +1064,59 @@ impl MatchState {
                 );
             }
             (Department::Finance, MoveKind::Special) => {
-                // Throw floating <td> spreadsheet cell projectile!
-                let labels = ["<td>$REF!</td>", "<td>EBITDA</td>", "<td>#DIV/0!</td>", "<td>Q4 KPI</td>"];
-                let idx = (self.rng.next_u32() as usize) % labels.len();
-                let uid = self.alloc_physics_uid();
-                self.projectiles.push(Projectile {
-                    uid,
-                    owner_slot: slot as u8,
-                    pos: Vec2::new(pos.x + dir * 40.0, pos.y - 58.0),
-                    vel: Vec2::new(dir * 520.0, 0.0),
-                    size: Vec2::new(66.0, 26.0),
-                    damage: 54.0,
-                    knockback: 260.0,
-                    rotation: 0.0,
-                    spin_speed: 0.0,
-                    ttl_frames: 140,
-                    gravity_scale: 0.0,
-                    bounces: 0,
-                    bounce_cooldown: 0,
-                    visual: ProjectileVisual::SpreadsheetCell {
-                        text: labels[idx].to_string(),
-                    },
-                });
+                // Forensic Audit: melee golden ledger smash that shakes loose nearby UI widgets!
+                self.screen_shake = self.screen_shake.max(8.0);
+                self.spawn_callout(
+                    Vec2::new(pos.x, pos.y - 108.0),
+                    "FORENSIC AUDIT!",
+                    [245, 215, 95, 255],
+                );
+                let audit_zone = Rect::new(pos.x - 115.0, pos.y - 115.0, 230.0, 140.0);
+                self.dislodge_props_in_rect(audit_zone, pos, 3);
+                self.damage_arena_objects_in_rect(audit_zone, 45.0);
+                self.physics.apply_radial_blast(pos, 155.0, 3.2);
             }
             (Department::Finance, MoveKind::Heavy) => {
-                // Q4 Audit Slam: rattle & damage nearby dashboard props, dislodge UI widgets into Box2D, + spawn shockwave!
+                // Q4 Audit Slam: local melee ground tremor (no traveling projectile!)
                 self.screen_shake = self.screen_shake.max(8.5);
                 self.spawn_callout(
                     Vec2::new(pos.x, pos.y - 108.0),
                     "Q4 AUDIT SLAM!",
                     [110, 255, 160, 255],
                 );
-                let uid = self.alloc_physics_uid();
-                self.projectiles.push(Projectile {
-                    uid,
-                    owner_slot: slot as u8,
-                    pos: Vec2::new(pos.x + dir * 56.0, pos.y - 18.0),
-                    vel: Vec2::new(dir * 390.0, 0.0),
-                    size: Vec2::new(68.0, 32.0),
-                    damage: 42.0,
-                    knockback: 310.0,
-                    rotation: 0.0,
-                    spin_speed: 0.0,
-                    ttl_frames: 28,
-                    gravity_scale: 0.0,
-                    bounces: 0,
-                    bounce_cooldown: 0,
-                    visual: ProjectileVisual::AuditShockwave,
-                });
                 let slam_zone = Rect::new(pos.x - 160.0, pos.y - 130.0, 320.0, 160.0);
                 self.dislodge_props_in_rect(slam_zone.expand(45.0), pos, 3);
                 self.damage_arena_objects_in_rect(slam_zone, 40.0);
                 self.physics.apply_radial_blast(pos, 210.0, 4.0);
             }
             (Department::HrLegal, MoveKind::Special) => {
-                // Throw [REDACTED] black-bar projectile!
-                let uid = self.alloc_physics_uid();
-                self.projectiles.push(Projectile {
-                    uid,
-                    owner_slot: slot as u8,
-                    pos: Vec2::new(pos.x + dir * 38.0, pos.y - 60.0),
-                    vel: Vec2::new(dir * 470.0, 0.0),
-                    size: Vec2::new(78.0, 22.0),
-                    damage: 58.0,
-                    knockback: 285.0,
-                    rotation: 0.0,
-                    spin_speed: 0.0,
-                    ttl_frames: 150,
-                    gravity_scale: 0.0,
-                    bounces: 0,
-                    bounce_cooldown: 0,
-                    visual: ProjectileVisual::RedactedBar,
-                });
+                // Cease & Desist: close-range crimson gavel slam (no ranged projectile!)
+                self.screen_shake = self.screen_shake.max(6.5);
                 self.spawn_callout(
                     Vec2::new(pos.x, pos.y - 104.0),
-                    "[REDACTED]",
+                    "CEASE & DESIST!",
                     [255, 120, 140, 255],
                 );
+                let gavel_x = if dir > 0.0 { pos.x + 12.0 } else { pos.x - 104.0 };
+                let gavel_zone = Rect::new(gavel_x, pos.y - 90.0, 92.0, 96.0);
+                self.damage_arena_objects_in_rect(gavel_zone, 42.0);
             }
             _ => {}
         }
     }
 
-    fn try_prop_grab_or_throw(&mut self, slot: usize) -> bool {
-        let dir = self.fighters[slot].facing.sign();
+    fn try_prop_grab_or_start_throw(&mut self, slot: usize, raw: RawInput) -> bool {
         let pos = self.fighters[slot].pos;
         let dept = self.fighters[slot].department;
 
-        // If already holding a UI prop, hurl it across the viewport as a Box2D bullet rigid body!
-        if let Some(held) = self.fighters[slot].held_prop.take() {
-            let proj_uid = self.alloc_physics_uid();
-            let prop_info = self
-                .objects
-                .iter_mut()
-                .find(|o| o.data.id == held.object_id)
-                .map(|obj| {
-                    obj.grabbed_by = None;
-                    (
-                        obj.data.interactions.throw_damage * 2.4 * held.affinity_bonus,
-                        obj.data.interactions.throw_knockback,
-                        obj.data.sprite_path.clone(),
-                        obj.data.interactions.throw_spin,
-                        obj.data.physics.mass,
-                    )
-                });
-
-            if let Some((dmg, kb, sprite_path, throw_spin, mass)) = prop_info {
-                let visual_size = held.size;
-                if held.kind == HeldPropKind::MeleeBar {
-                    let long_side = visual_size.x.max(visual_size.y).clamp(36.0, 145.0);
-                    let short_side = visual_size.x.min(visual_size.y).clamp(16.0, 48.0);
-                    let spawn_pos = Vec2::new(pos.x + dir * 44.0, pos.y - 66.0);
-                    let vel = Vec2::new(dir * 735.0, -55.0);
-                    let rotation = spear_rotation(visual_size, vel, dir);
-                    let size = Vec2::new(long_side, short_side);
-
-                    self.physics.spawn_thrown_prop(
-                        proj_uid,
-                        spawn_pos,
-                        vel,
-                        visual_size,
-                        rotation,
-                        0.0,
-                        0.14,
-                        mass,
-                        true,
-                    );
-                    self.projectiles.push(Projectile {
-                        uid: proj_uid,
-                        owner_slot: slot as u8,
-                        pos: spawn_pos,
-                        vel,
-                        size,
-                        damage: dmg * 1.15,
-                        knockback: kb * 1.12,
-                        rotation,
-                        spin_speed: 0.0,
-                        ttl_frames: 165,
-                        gravity_scale: 0.14,
-                        bounces: 0,
-                        bounce_cooldown: 0,
-                        visual: ProjectileVisual::UiProp {
-                            object_id: held.object_id,
-                            sprite_path,
-                            visual_size,
-                            is_spear: true,
-                        },
-                    });
-                } else {
-                    let spin = if throw_spin { dir * 9.5 } else { 0.0 };
-                    let spawn_pos = Vec2::new(pos.x + dir * 42.0, pos.y - 62.0);
-                    let vel = Vec2::new(dir * 610.0, -135.0);
-
-                    self.physics.spawn_thrown_prop(
-                        proj_uid,
-                        spawn_pos,
-                        vel,
-                        visual_size,
-                        0.0,
-                        spin,
-                        0.28,
-                        mass,
-                        false,
-                    );
-                    self.projectiles.push(Projectile {
-                        uid: proj_uid,
-                        owner_slot: slot as u8,
-                        pos: spawn_pos,
-                        vel,
-                        size: visual_size,
-                        damage: dmg,
-                        knockback: kb,
-                        rotation: 0.0,
-                        spin_speed: spin,
-                        ttl_frames: 160,
-                        gravity_scale: 0.28,
-                        bounces: 0,
-                        bounce_cooldown: 0,
-                        visual: ProjectileVisual::UiProp {
-                            object_id: held.object_id,
-                            sprite_path,
-                            visual_size,
-                            is_spear: false,
-                        },
-                    });
-                }
-            }
-
-            let spec = move_spec_for(dept, MoveKind::PropGrabThrow);
-            self.fighters[slot].status = FighterStatus::Attack {
-                spec,
-                frame: 0,
-                hit_connected: true,
-                spawned_effect: true,
-            };
-            let (label, col) = if held.kind == HeldPropKind::MeleeBar {
-                ("SPEAR THROW!", [120, 255, 190, 255])
+        // If already holding a UI prop, begin charging a Worms-style variable-force throw!
+        if self.fighters[slot].held_prop.is_some() {
+            if !raw.grab {
+                // Button was tapped and already released within the input buffer window -> minimum tap throw
+                self.launch_charged_prop_throw(slot, 1, raw);
             } else {
-                ("DOM YEET!", [255, 210, 90, 255])
-            };
-            self.spawn_callout(Vec2::new(pos.x, pos.y - 102.0), label, col);
+                self.fighters[slot].status = FighterStatus::ChargingThrow { frames: 1 };
+            }
             return true;
         }
 
@@ -1227,6 +1151,7 @@ impl MatchState {
             let obj_id = self.objects[idx].data.id;
             let obj_center = self.objects[idx].world_rect().center();
             let raw_rect = self.objects[idx].data.rect;
+            let size_factor = prop_size_damage_factor(Vec2::new(raw_rect.w, raw_rect.h));
             let is_bar = self.objects[idx].data.is_melee_bar();
             let affinity_bonus = if self.objects[idx]
                 .data
@@ -1247,7 +1172,7 @@ impl MatchState {
             let size = if is_bar {
                 Vec2::new(raw_rect.w.clamp(14.0, 136.0), raw_rect.h.clamp(14.0, 136.0))
             } else {
-                Vec2::new(raw_rect.w.clamp(24.0, 140.0), raw_rect.h.clamp(18.0, 92.0))
+                Vec2::new(raw_rect.w.clamp(20.0, 175.0), raw_rect.h.clamp(16.0, 108.0))
             };
 
             self.physics.remove_static_object(obj_id);
@@ -1262,6 +1187,7 @@ impl MatchState {
                 durability: 3,
                 max_durability: 3,
                 size,
+                size_factor,
                 affinity_bonus,
             });
             self.spawn_dust(obj_center, 6);
@@ -1272,9 +1198,16 @@ impl MatchState {
                     [115, 255, 175, 255],
                 );
             } else {
+                let tier = if size_factor >= 1.45 {
+                    "HEAVY DOM RIPPED!"
+                } else if size_factor <= 0.72 {
+                    "MINI DOM RIPPED!"
+                } else {
+                    "RIPPED DOM!"
+                };
                 self.spawn_callout(
                     Vec2::new(pos.x, pos.y - 102.0),
-                    "RIPPED DOM!",
+                    tier,
                     [130, 235, 255, 255],
                 );
             }
@@ -1282,6 +1215,168 @@ impl MatchState {
         }
 
         false
+    }
+
+    fn launch_charged_prop_throw(&mut self, slot: usize, charge_frames: u16, raw: RawInput) {
+        let dir = self.fighters[slot].facing.sign();
+        let pos = self.fighters[slot].pos;
+        let dept = self.fighters[slot].department;
+        let power = (charge_frames as f32 / MAX_THROW_CHARGE_FRAMES as f32).clamp(0.0, 1.0);
+
+        let Some(held) = self.fighters[slot].held_prop.take() else {
+            self.fighters[slot].status = FighterStatus::Idle;
+            return;
+        };
+
+        let proj_uid = self.alloc_physics_uid();
+        let prop_info = self
+            .objects
+            .iter_mut()
+            .find(|o| o.data.id == held.object_id)
+            .map(|obj| {
+                obj.grabbed_by = None;
+                let base_throw = obj.data.interactions.throw_damage.max(16.0);
+                (
+                    base_throw * 2.35 * held.size_factor * held.affinity_bonus,
+                    obj.data.interactions.throw_knockback,
+                    obj.data.sprite_path.clone(),
+                    obj.data.interactions.throw_spin,
+                    (obj.data.physics.mass * held.size_factor).clamp(0.45, 3.6),
+                )
+            });
+
+        // Worms-style force scaling: hold longer for faster launch velocity, flatter long-range carry,
+        // and higher impact momentum; tap briefly for a short-range arc lob!
+        let force_dmg_mult = 0.72 + 0.58 * power;
+        let force_kb_mult = (0.68 + 0.62 * power) * (0.80 + 0.25 * held.size_factor);
+        let pitch_bias = if raw.up && !raw.down {
+            -90.0
+        } else if raw.down && !raw.up {
+            60.0
+        } else {
+            0.0
+        };
+
+        if let Some((base_dmg, base_kb, sprite_path, throw_spin, scaled_mass)) = prop_info {
+            let visual_size = held.size;
+            let dmg = base_dmg * force_dmg_mult;
+            let kb = base_kb * force_kb_mult;
+
+            if held.kind == HeldPropKind::MeleeBar {
+                let long_side = visual_size.x.max(visual_size.y).clamp(36.0, 145.0);
+                let short_side = visual_size.x.min(visual_size.y).clamp(16.0, 48.0);
+                let spawn_pos = Vec2::new(pos.x + dir * 44.0, pos.y - 66.0);
+                let speed_x = 340.0 + 720.0 * power;
+                let vel_y = (-75.0 - 75.0 * power) + pitch_bias * 0.75;
+                let vel = Vec2::new(dir * speed_x, vel_y);
+                let rotation = spear_rotation(visual_size, vel, dir);
+                let size = Vec2::new(long_side, short_side);
+                let gravity_scale = 0.28;
+                let heavy_knockdown = power >= 0.45 || held.size_factor >= 1.35;
+
+                self.physics.spawn_thrown_prop(
+                    proj_uid,
+                    spawn_pos,
+                    vel,
+                    visual_size,
+                    rotation,
+                    0.0,
+                    gravity_scale,
+                    scaled_mass,
+                    true,
+                );
+                self.projectiles.push(Projectile {
+                    uid: proj_uid,
+                    owner_slot: slot as u8,
+                    pos: spawn_pos,
+                    vel,
+                    size,
+                    damage: dmg * 1.15,
+                    knockback: kb * 1.12,
+                    rotation,
+                    spin_speed: 0.0,
+                    ttl_frames: 175,
+                    gravity_scale,
+                    bounces: 0,
+                    bounce_cooldown: 0,
+                    visual: ProjectileVisual::UiProp {
+                        object_id: held.object_id,
+                        sprite_path,
+                        visual_size,
+                        is_spear: true,
+                        heavy_knockdown,
+                    },
+                });
+            } else {
+                let spin = if throw_spin {
+                    dir * (5.5 + 8.5 * power)
+                } else {
+                    0.0
+                };
+                let spawn_pos = Vec2::new(pos.x + dir * 42.0, pos.y - 62.0);
+                let speed_x = 255.0 + 685.0 * power;
+                let vel_y = (-125.0 - 110.0 * power) + pitch_bias;
+                let vel = Vec2::new(dir * speed_x, vel_y);
+                let gravity_scale = 0.42;
+                let heavy_knockdown =
+                    power >= 0.90 || (held.size_factor >= 1.35 && power >= 0.55);
+
+                self.physics.spawn_thrown_prop(
+                    proj_uid,
+                    spawn_pos,
+                    vel,
+                    visual_size,
+                    0.0,
+                    spin,
+                    gravity_scale,
+                    scaled_mass,
+                    false,
+                );
+                self.projectiles.push(Projectile {
+                    uid: proj_uid,
+                    owner_slot: slot as u8,
+                    pos: spawn_pos,
+                    vel,
+                    size: visual_size,
+                    damage: dmg,
+                    knockback: kb,
+                    rotation: 0.0,
+                    spin_speed: spin,
+                    ttl_frames: 175,
+                    gravity_scale,
+                    bounces: 0,
+                    bounce_cooldown: 0,
+                    visual: ProjectileVisual::UiProp {
+                        object_id: held.object_id,
+                        sprite_path,
+                        visual_size,
+                        is_spear: false,
+                        heavy_knockdown,
+                    },
+                });
+            }
+        }
+
+        let spec = move_spec_for(dept, MoveKind::PropGrabThrow);
+        self.fighters[slot].status = FighterStatus::Attack {
+            spec,
+            frame: 0,
+            hit_connected: true,
+            spawned_effect: true,
+        };
+        let pct = (power * 100.0).round() as u32;
+        let (label, col) = if power >= 0.92 {
+            if held.kind == HeldPropKind::MeleeBar {
+                ("MAX SPEAR! 100%".to_string(), [255, 145, 70, 255])
+            } else {
+                ("MAX YEET! 100%".to_string(), [255, 145, 70, 255])
+            }
+        } else if held.kind == HeldPropKind::MeleeBar {
+            (format!("SPEAR {pct}%"), [120, 255, 190, 255])
+        } else {
+            (format!("YEET {pct}%"), [255, 210, 90, 255])
+        };
+        self.spawn_callout(Vec2::new(pos.x, pos.y - 102.0), &label, col);
     }
 
     fn apply_fighter_kinematics(&mut self, slot: usize) {
@@ -1426,8 +1521,12 @@ impl MatchState {
                     other => other,
                 };
                 let mut spec = move_spec_for(dept, bat_kind);
-                spec.damage *= prop.affinity_bonus;
-                spec.chip_damage *= prop.affinity_bonus;
+                let bar_size_mult = prop.size_factor.clamp(0.70, 1.75);
+                let mult = prop.affinity_bonus * bar_size_mult;
+                spec.damage *= mult;
+                spec.chip_damage *= mult;
+                spec.box_w *= prop.size_factor.clamp(0.85, 1.25);
+                spec.knockback.x *= prop.size_factor.clamp(0.85, 1.30);
                 return spec;
             }
         }
@@ -1741,114 +1840,99 @@ impl MatchState {
                 proj.bounce_cooldown -= 1;
             }
 
-            if let ProjectileVisual::UiProp {
+            let ProjectileVisual::UiProp {
                 object_id,
                 visual_size,
                 is_spear,
+                heavy_knockdown,
                 ..
-            } = proj.visual
+            } = proj.visual;
+
+            if let Some(pose) = self.physics.thrown_prop_pose(proj.uid) {
+                proj.pos = pose.pos_px;
+                proj.vel = pose.vel_px;
+                if is_spear && proj.bounces == 0 {
+                    let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                    proj.rotation = spear_rotation(visual_size, proj.vel, dir);
+                } else {
+                    proj.rotation = pose.rotation;
+                }
+            }
+
+            // Resolve Box2D rigid-body collisions (ricochets off walls/tables, shatters on floor/firewall!)
+            let mut should_shatter = false;
+            for imp in phys_events
+                .thrown_impacts
+                .iter()
+                .filter(|i| i.proj_uid == proj.uid)
             {
-                if let Some(pose) = self.physics.thrown_prop_pose(proj.uid) {
-                    proj.pos = pose.pos_px;
-                    proj.vel = pose.vel_px;
-                    if is_spear && proj.bounces == 0 {
-                        let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
-                        proj.rotation = spear_rotation(visual_size, proj.vel, dir);
-                    } else {
-                        proj.rotation = pose.rotation;
+                match imp.target {
+                    ThrownImpactTarget::Floor => {
+                        should_shatter = true;
                     }
-                }
-
-                // Resolve Box2D rigid-body collisions (ricochets off walls/tables, shatters on floor/firewall!)
-                let mut should_shatter = false;
-                for imp in phys_events
-                    .thrown_impacts
-                    .iter()
-                    .filter(|i| i.proj_uid == proj.uid)
-                {
-                    match imp.target {
-                        ThrownImpactTarget::Floor => {
-                            should_shatter = true;
-                        }
-                        ThrownImpactTarget::Firewall(fw_owner) if fw_owner != proj.owner_slot => {
-                            for fw in &mut self.firewalls {
-                                if fw.owner_slot == fw_owner {
-                                    fw.hp -= proj.damage * 0.6;
-                                }
-                            }
-                            self.spawn_sparks(proj.pos, ParticleKind::BlockSpark, 8);
-                            should_shatter = true;
-                        }
-                        ThrownImpactTarget::HazardTable(table_id) => {
-                            if proj.bounce_cooldown == 0 {
-                                self.damage_single_arena_object(table_id, proj.damage * 0.65);
-                                self.spawn_sparks(proj.pos, ParticleKind::HitSpark, 7);
-                                if proj.bounces == 0 {
-                                    proj.bounces = 1;
-                                    proj.bounce_cooldown = 8;
-                                    proj.damage *= 0.72;
-                                } else {
-                                    should_shatter = true;
-                                }
+                    ThrownImpactTarget::Firewall(fw_owner) if fw_owner != proj.owner_slot => {
+                        for fw in &mut self.firewalls {
+                            if fw.owner_slot == fw_owner {
+                                fw.hp -= proj.damage * 0.6;
                             }
                         }
-                        ThrownImpactTarget::Wall => {
-                            if proj.bounce_cooldown == 0 {
-                                self.spawn_sparks(proj.pos, ParticleKind::BlockSpark, 5);
-                                if proj.bounces == 0 {
-                                    proj.bounces = 1;
-                                    proj.bounce_cooldown = 8;
-                                    proj.damage *= 0.78;
-                                } else {
-                                    should_shatter = true;
-                                }
-                            }
-                        }
-                        ThrownImpactTarget::LooseProp(_) | ThrownImpactTarget::ThrownProp(_)
-                            if imp.approach_speed_px > 210.0 && proj.bounce_cooldown == 0 =>
-                        {
-                            self.spawn_sparks(proj.pos, ParticleKind::HitSpark, 6);
-                            proj.bounces = proj.bounces.saturating_add(1);
-                            proj.bounce_cooldown = 6;
-                        }
-                        _ => {}
+                        self.spawn_sparks(proj.pos, ParticleKind::BlockSpark, 8);
+                        should_shatter = true;
                     }
+                    ThrownImpactTarget::HazardTable(table_id) => {
+                        if proj.bounce_cooldown == 0 {
+                            self.damage_single_arena_object(table_id, proj.damage * 0.65);
+                            self.spawn_sparks(proj.pos, ParticleKind::HitSpark, 7);
+                            if proj.bounces == 0 {
+                                proj.bounces = 1;
+                                proj.bounce_cooldown = 8;
+                                proj.damage *= 0.72;
+                            } else {
+                                should_shatter = true;
+                            }
+                        }
+                    }
+                    ThrownImpactTarget::Wall => {
+                        if proj.bounce_cooldown == 0 {
+                            self.spawn_sparks(proj.pos, ParticleKind::BlockSpark, 5);
+                            if proj.bounces == 0 {
+                                proj.bounces = 1;
+                                proj.bounce_cooldown = 8;
+                                proj.damage *= 0.78;
+                            } else {
+                                should_shatter = true;
+                            }
+                        }
+                    }
+                    ThrownImpactTarget::LooseProp(_) | ThrownImpactTarget::ThrownProp(_)
+                        if imp.approach_speed_px > 210.0 && proj.bounce_cooldown == 0 =>
+                    {
+                        self.spawn_sparks(proj.pos, ParticleKind::HitSpark, 6);
+                        proj.bounces = proj.bounces.saturating_add(1);
+                        proj.bounce_cooldown = 6;
+                    }
+                    _ => {}
                 }
+            }
 
-                if should_shatter
-                    || proj.pos.y >= floor_y - 2.0
-                    || proj.pos.x < -90.0
-                    || proj.pos.x > arena_w + 90.0
-                {
-                    self.physics.remove_thrown_prop(proj.uid);
-                    self.spawn_uv_shatter(
-                        object_id,
-                        Vec2::new(
-                            proj.pos.x.clamp(20.0, arena_w - 20.0),
-                            proj.pos.y.min(floor_y - visual_size.y.min(36.0) * 0.4),
-                        ),
-                        visual_size,
-                        proj.rotation,
-                        Vec2::new(proj.vel.x * 0.30, -115.0),
-                        8,
-                    );
-                    continue;
-                }
-            } else {
-                // Energy / text projectiles step linearly along their arcade trajectory
-                proj.vel.y += GRAVITY * proj.gravity_scale * FIXED_DT;
-                proj.pos += proj.vel * FIXED_DT;
-                proj.rotation += proj.spin_speed * FIXED_DT;
-
-                if matches!(proj.visual, ProjectileVisual::AuditShockwave)
-                    && proj.ttl_frames.is_multiple_of(8)
-                {
-                    self.physics.apply_radial_blast(proj.pos, 72.0, 0.65);
-                }
-
-                if proj.pos.x < -80.0 || proj.pos.x > arena_w + 80.0 || proj.pos.y >= floor_y {
-                    continue;
-                }
+            if should_shatter
+                || proj.pos.y >= floor_y - 2.0
+                || proj.pos.x < -90.0
+                || proj.pos.x > arena_w + 90.0
+            {
+                self.physics.remove_thrown_prop(proj.uid);
+                self.spawn_uv_shatter(
+                    object_id,
+                    Vec2::new(
+                        proj.pos.x.clamp(20.0, arena_w - 20.0),
+                        proj.pos.y.min(floor_y - visual_size.y.min(36.0) * 0.4),
+                    ),
+                    visual_size,
+                    proj.rotation,
+                    Vec2::new(proj.vel.x * 0.30, -115.0),
+                    8,
+                );
+                continue;
             }
 
             let pr = proj.rect();
@@ -1864,22 +1948,15 @@ impl MatchState {
             }
             if absorbed_by_firewall {
                 self.spawn_sparks(proj.pos, ParticleKind::BlockSpark, 8);
-                if let ProjectileVisual::UiProp {
+                self.physics.remove_thrown_prop(proj.uid);
+                self.spawn_uv_shatter(
                     object_id,
+                    proj.pos,
                     visual_size,
-                    ..
-                } = proj.visual
-                {
-                    self.physics.remove_thrown_prop(proj.uid);
-                    self.spawn_uv_shatter(
-                        object_id,
-                        proj.pos,
-                        visual_size,
-                        proj.rotation,
-                        Vec2::new(-proj.vel.x * 0.25, -120.0),
-                        8,
-                    );
-                }
+                    proj.rotation,
+                    Vec2::new(-proj.vel.x * 0.25, -120.0),
+                    8,
+                );
                 continue;
             }
 
@@ -1889,38 +1966,32 @@ impl MatchState {
             if let Some(hurt) = self.fighters[enemy_slot].hurtbox() {
                 if pr.intersects(hurt.rect) {
                     let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                    let is_big_impact = proj.damage >= 52.0 || heavy_knockdown;
                     let hb = Hitbox {
                         rect: pr,
                         damage: proj.damage,
-                        chip_damage: (proj.damage * 0.16).max(4.0),
-                        hitstun_frames: 17,
-                        blockstun_frames: 11,
-                        hitstop_frames: 6,
-                        knockback: Vec2::new(dir * proj.knockback, -120.0),
-                        is_heavy: matches!(proj.visual, ProjectileVisual::UiProp { .. }),
-                        unblockable_grab: false,
-                        knockdown: matches!(
-                            proj.visual,
-                            ProjectileVisual::UiProp { is_spear: true, .. }
+                        chip_damage: (proj.damage * 0.16).max(3.0),
+                        hitstun_frames: if is_big_impact { 21 } else { 15 },
+                        blockstun_frames: if is_big_impact { 13 } else { 10 },
+                        hitstop_frames: if is_big_impact { 8 } else { 5 },
+                        knockback: Vec2::new(
+                            dir * proj.knockback,
+                            if heavy_knockdown { -175.0 } else { -110.0 },
                         ),
+                        is_heavy: is_big_impact,
+                        unblockable_grab: false,
+                        knockdown: heavy_knockdown,
                     };
                     self.apply_hit_to_fighter(attacker_slot, enemy_slot, hb);
-                    if let ProjectileVisual::UiProp {
+                    self.physics.remove_thrown_prop(proj.uid);
+                    self.spawn_uv_shatter(
                         object_id,
+                        proj.pos,
                         visual_size,
-                        ..
-                    } = proj.visual
-                    {
-                        self.physics.remove_thrown_prop(proj.uid);
-                        self.spawn_uv_shatter(
-                            object_id,
-                            proj.pos,
-                            visual_size,
-                            proj.rotation,
-                            Vec2::new(proj.vel.x * 0.22, -135.0),
-                            9,
-                        );
-                    }
+                        proj.rotation,
+                        Vec2::new(proj.vel.x * 0.22, -135.0),
+                        9,
+                    );
                     continue;
                 }
             }
@@ -1976,7 +2047,9 @@ impl MatchState {
             let raw = self.objects[idx].data.rect;
             let center = raw.center();
             let size = Vec2::new(raw.w.clamp(14.0, 160.0), raw.h.clamp(12.0, 145.0));
-            let mass = self.objects[idx].data.physics.mass;
+            let mass = (self.objects[idx].data.physics.mass
+                * prop_size_damage_factor(Vec2::new(raw.w, raw.h)))
+            .clamp(0.45, 3.6);
 
             let away_x = if (center.x - blast_origin.x).abs() < 6.0 {
                 self.rng.next_signed()

@@ -1,6 +1,21 @@
 use crate::math::{Hitbox, Hurtbox, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
+pub const MAX_THROW_CHARGE_FRAMES: u16 = 45;
+
+/// Computes a smooth damage and mass multiplier from a DOM element's logical dimensions.
+/// Tiny badges/icons (~20x16) yield ~0.55x, medium buttons/bars (~70x35 or 28x80) yield ~1.0x,
+/// and large KPI cards/panels (~240x135) scale up to 2.15x.
+pub fn prop_size_damage_factor(size: Vec2) -> f32 {
+    let w = size.x.abs().max(8.0);
+    let h = size.y.abs().max(8.0);
+    let eff_dim = (w * h).sqrt();
+    if !eff_dim.is_finite() {
+        return 1.0;
+    }
+    (eff_dim / 50.0).powf(0.58).clamp(0.50, 2.15)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Department {
@@ -25,9 +40,19 @@ impl Department {
     pub fn subtitle(self) -> &'static str {
         match self {
             Self::Engineering => "Rushdown / Hotfix Tech",
-            Self::Finance => "Zoner / Q4 Audit",
+            Self::Finance => "Breaker / Q4 Audit",
             Self::Sales => "Grappler / Deal Closer",
             Self::HrLegal => "Counter / Policy Control",
+        }
+    }
+
+    /// Cooldown in 60 Hz simulation frames after triggering a department special move.
+    pub fn special_cooldown_frames(self) -> u16 {
+        match self {
+            Self::Engineering => 270, // 4.5s
+            Self::Finance => 240,     // 4.0s
+            Self::Sales => 270,       // 4.5s
+            Self::HrLegal => 210,     // 3.5s
         }
     }
 
@@ -119,7 +144,7 @@ impl Facing {
 }
 
 /// Visual pose enum (kept minimal per spec: 6 key poses + crouch/block).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Pose {
     Idle,
     Move,
@@ -157,6 +182,7 @@ pub struct HeldProp {
     pub durability: u8,
     pub max_durability: u8,
     pub size: Vec2,
+    pub size_factor: f32,
     pub affinity_bonus: f32,
 }
 
@@ -272,25 +298,25 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
             }
         }
         (Department::Finance, MoveKind::Special) => {
-            // Floating <td> Spreadsheet Cell projectile launch
+            // Forensic Audit: close-range golden ledger overhead smash (no ranged projectile!)
             MoveSpec {
                 kind,
-                startup_frames: 8,
-                active_frames: 4,
-                recovery_frames: 14,
-                forward_offset: 28.0,
-                vertical_offset: -66.0,
-                box_w: 36.0,
-                box_h: 28.0,
-                damage: 45.0,
-                chip_damage: 8.0,
-                hitstun_frames: 15,
-                blockstun_frames: 10,
-                hitstop_frames: 5,
-                knockback: Vec2::new(220.0, -60.0),
-                is_heavy: false,
+                startup_frames: 9,
+                active_frames: 7,
+                recovery_frames: 16,
+                forward_offset: 18.0,
+                vertical_offset: -86.0,
+                box_w: 84.0,
+                box_h: 72.0,
+                damage: 112.0,
+                chip_damage: 18.0,
+                hitstun_frames: 24,
+                blockstun_frames: 15,
+                hitstop_frames: 10,
+                knockback: Vec2::new(380.0, -250.0),
+                is_heavy: true,
                 unblockable_grab: false,
-                knockdown: false,
+                knockdown: true,
             }
         }
         (Department::Sales, MoveKind::Special) => {
@@ -316,25 +342,25 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
             }
         }
         (Department::HrLegal, MoveKind::Special) => {
-            // "Policy Freeze" counter stance + REDACTED projectile follow-up if holding away
+            // "Cease & Desist" close-range crimson gavel slam (neutral grounded Special enters Policy Freeze parry)
             MoveSpec {
                 kind,
-                startup_frames: 3,
-                active_frames: 18,
-                recovery_frames: 11,
-                forward_offset: 14.0,
-                vertical_offset: -80.0,
-                box_w: 44.0,
+                startup_frames: 8,
+                active_frames: 6,
+                recovery_frames: 15,
+                forward_offset: 20.0,
+                vertical_offset: -84.0,
+                box_w: 76.0,
                 box_h: 72.0,
-                damage: 40.0,
-                chip_damage: 6.0,
-                hitstun_frames: 26,
-                blockstun_frames: 10,
-                hitstop_frames: 8,
-                knockback: Vec2::new(210.0, -90.0),
-                is_heavy: false,
+                damage: 104.0,
+                chip_damage: 16.0,
+                hitstun_frames: 23,
+                blockstun_frames: 14,
+                hitstop_frames: 9,
+                knockback: Vec2::new(345.0, -225.0),
+                is_heavy: true,
                 unblockable_grab: false,
-                knockdown: false,
+                knockdown: true,
             }
         }
         (_, MoveKind::PropGrabThrow) => MoveSpec {
@@ -409,6 +435,7 @@ pub enum FighterStatus {
         hit_connected: bool,
         spawned_effect: bool,
     },
+    ChargingThrow { frames: u16 },
     ParryStance { frames_left: u16 },
     Hitstun { frames_left: u16 },
     Blockstun { frames_left: u16 },
@@ -432,6 +459,8 @@ pub struct FighterState {
     pub display_hp: f32,
     pub max_hp: f32,
     pub meter: f32,
+    pub special_cooldown_frames: u16,
+    pub special_cooldown_max: u16,
     pub status: FighterStatus,
     pub held_prop: Option<HeldProp>,
     pub anim_tick: u32,
@@ -456,6 +485,8 @@ impl FighterState {
             display_hp: stats.max_hp,
             max_hp: stats.max_hp,
             meter: 25.0,
+            special_cooldown_frames: 0,
+            special_cooldown_max: department.special_cooldown_frames(),
             status: FighterStatus::Idle,
             held_prop: None,
             anim_tick: 0,
@@ -476,6 +507,8 @@ impl FighterState {
         self.hp = stats.max_hp;
         self.display_hp = stats.max_hp;
         self.max_hp = stats.max_hp;
+        self.special_cooldown_frames = 0;
+        self.special_cooldown_max = self.department.special_cooldown_frames();
         self.status = FighterStatus::Idle;
         self.held_prop = None;
         self.combo_hits_taken = 0;
@@ -483,6 +516,28 @@ impl FighterState {
 
     pub fn held_prop_id(&self) -> Option<u32> {
         self.held_prop.map(|p| p.object_id)
+    }
+
+    pub fn special_ready(&self) -> bool {
+        self.special_cooldown_frames == 0
+    }
+
+    pub fn special_cooldown_progress(&self) -> f32 {
+        if self.special_cooldown_frames == 0 || self.special_cooldown_max == 0 {
+            1.0
+        } else {
+            (1.0 - self.special_cooldown_frames as f32 / self.special_cooldown_max as f32)
+                .clamp(0.0, 1.0)
+        }
+    }
+
+    pub fn throw_charge_ratio(&self) -> Option<f32> {
+        match self.status {
+            FighterStatus::ChargingThrow { frames } => {
+                Some((frames as f32 / MAX_THROW_CHARGE_FRAMES as f32).clamp(0.0, 1.0))
+            }
+            _ => None,
+        }
     }
 
     pub fn body_rect(&self) -> Rect {
@@ -551,6 +606,13 @@ impl FighterState {
                 MoveKind::Light | MoveKind::PropGrabThrow | MoveKind::BatLight => Pose::LightAttack,
                 MoveKind::Heavy | MoveKind::Special | MoveKind::BatHeavy => Pose::HeavySpecial,
             },
+            FighterStatus::ChargingThrow { .. } => {
+                if !self.grounded {
+                    Pose::Jump
+                } else {
+                    Pose::Idle
+                }
+            }
             FighterStatus::Dash { .. } | FighterStatus::Walk => {
                 if !self.grounded {
                     Pose::Jump

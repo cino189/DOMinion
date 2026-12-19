@@ -59,11 +59,23 @@ impl Gamepads {
         if self.slots.contains(&Some(id)) {
             return;
         }
+        let Some(g) = &self.gilrs else {
+            return;
+        };
+        let pad = g.gamepad(id);
+        // Keyboards and mice often expose extra evdev nodes (e.g. "… System Control") that gilrs
+        // reports as gamepads. Real controllers have a stick or face buttons; skip anything with
+        // neither so it can't take a player slot.
+        let looks_like_pad = pad.axis_code(Axis::LeftStickX).is_some()
+            || pad.button_code(Button::South).is_some()
+            || pad.button_code(Button::DPadUp).is_some();
+        if !looks_like_pad {
+            eprintln!("gamepad: ignoring '{}' (not a recognised controller)", pad.name());
+            return;
+        }
         if let Some(slot) = self.slots.iter().position(Option::is_none) {
             self.slots[slot] = Some(id);
-            if let Some(g) = &self.gilrs {
-                eprintln!("gamepad: '{}' assigned to P{}", g.gamepad(id).name(), slot + 1);
-            }
+            eprintln!("gamepad: '{}' assigned to P{}", pad.name(), slot + 1);
         }
     }
 

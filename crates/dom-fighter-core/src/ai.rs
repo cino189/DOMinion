@@ -1,5 +1,7 @@
 use crate::config::ObjectRole;
-use crate::fighter::{Department, FighterState, FighterStatus, HeldPropKind};
+use crate::fighter::{
+    Department, FighterState, FighterStatus, HeldPropKind, MAX_THROW_CHARGE_FRAMES,
+};
 use crate::input::RawInput;
 use crate::math::XorShift32;
 use crate::sim::RuntimeArenaObject;
@@ -8,6 +10,7 @@ use crate::sim::RuntimeArenaObject;
 #[derive(Debug, Clone, Default)]
 pub struct AiController {
     decision_cooldown: u8,
+    grab_hold_frames: u8,
     cached_input: RawInput,
     pulse_buttons: RawInput,
 }
@@ -20,6 +23,35 @@ impl AiController {
         objects: &[RuntimeArenaObject],
         rng: &mut XorShift32,
     ) -> RawInput {
+        let dx = opp.pos.x - me.pos.x;
+        let dy = opp.pos.y - me.pos.y;
+        let dist_x = dx.abs();
+        let toward_right = dx > 0.0;
+
+        // Worms-style hold-to-charge: keep holding Grab until the desired throw power is reached!
+        if self.grab_hold_frames > 0 {
+            if me.held_prop.is_none()
+                || matches!(
+                    me.status,
+                    FighterStatus::Hitstun { .. }
+                        | FighterStatus::Knockdown { .. }
+                        | FighterStatus::Ko
+                )
+            {
+                self.grab_hold_frames = 0;
+            } else {
+                self.grab_hold_frames -= 1;
+                return RawInput {
+                    left: !toward_right,
+                    right: toward_right,
+                    up: dy < -95.0,
+                    down: dy > 70.0,
+                    grab: self.grab_hold_frames > 0,
+                    ..Default::default()
+                };
+            }
+        }
+
         if self.decision_cooldown > 0 {
             self.decision_cooldown -= 1;
             // Button presses only pulse on the decision tick so the 6-frame input buffer
@@ -35,16 +67,12 @@ impl AiController {
 
         self.decision_cooldown = 5 + (rng.next_u32() % 6) as u8;
         let mut input = RawInput::default();
-
-        let dx = opp.pos.x - me.pos.x;
-        let dy = opp.pos.y - me.pos.y;
-        let dist_x = dx.abs();
-        let toward_right = dx > 0.0;
+        let special_ok = me.special_ready();
 
         // Defensive reaction: block or parry when opponent is attacking up close!
         let opp_attacking = matches!(opp.status, FighterStatus::Attack { .. });
         if opp_attacking && dist_x < 145.0 && rng.next_f32() < 0.68 {
-            if me.department == Department::HrLegal && rng.next_f32() < 0.55 {
+            if me.department == Department::HrLegal && special_ok && rng.next_f32() < 0.55 {
                 input.special = true; // Policy Freeze parry!
             } else {
                 // Hold away to block
@@ -59,8 +87,11 @@ impl AiController {
             return input;
         }
 
-        // If holding a ripped UI prop: swing chart bars as melee bats up close, or hurl from range!
+        // If holding a ripped UI prop: swing chart bars as melee bats up close, or charge a Worms throw from range!
         if let Some(prop) = me.held_prop {
+            let target_hold = ((dist_x - 80.0) / 560.0 * MAX_THROW_CHARGE_FRAMES as f32)
+                .round()
+                .clamp(4.0, MAX_THROW_CHARGE_FRAMES as f32) as u8;
             match prop.kind {
                 HeldPropKind::MeleeBar => {
                     if dist_x < 112.0 && dy.abs() < 85.0 {
@@ -71,25 +102,27 @@ impl AiController {
                         }
                         self.cached_input = input;
                         return input;
-                    } else if dist_x > 240.0 || (prop.durability == 1 && dist_x > 145.0) {
+                    } else if dist_x > 210.0 || (prop.durability == 1 && dist_x > 135.0) {
                         if toward_right {
                             input.right = true;
                         } else {
                             input.left = true;
                         }
                         input.grab = true;
+                        self.grab_hold_frames = target_hold;
                         self.cached_input = input;
                         return input;
                     }
                 }
                 HeldPropKind::ThrowableCard => {
-                    if dist_x > 90.0 {
+                    if dist_x > 85.0 {
                         if toward_right {
                             input.right = true;
                         } else {
                             input.left = true;
                         }
                         input.grab = true;
+                        self.grab_hold_frames = target_hold;
                         self.cached_input = input;
                         return input;
                     }
@@ -97,9 +130,9 @@ impl AiController {
             }
         }
 
-        // Opportunistically grab nearby UI projectile ammo (histogram bars / buttons)!
-        if me.held_prop.is_none() && dist_x > 120.0 && rng.next_f32() < 0.38 {
-            let body = me.body_rect().expand(36.0);
+        // Opportunistically grab nearby UI projectile ammo (histogram bars / buttons / cards)!
+        if me.held_prop.is_none() && dist_x > 110.0 && rng.next_f32() < 0.45 {
+            let body = me.body_rect().expand(40.0);
             let near_ammo = objects.iter().any(|o| {
                 o.intact
                     && (o.data.role == ObjectRole::ProjectileAmmo || o.data.physics.detach_on_grab)
@@ -112,15 +145,15 @@ impl AiController {
             }
         }
 
-        // Preferred spacing by archetype
+        // Preferred melee spacing by archetype (all specials are close-quarters!)
         let preferred_range = match me.department {
             Department::Engineering => 68.0,
             Department::Sales => 64.0,
-            Department::Finance => 230.0,
-            Department::HrLegal => 165.0,
+            Department::Finance => 82.0,
+            Department::HrLegal => 76.0,
         };
 
-        if dist_x > preferred_range + 28.0 {
+        if dist_x > preferred_range + 26.0 {
             if toward_right {
                 input.right = true;
             } else {
@@ -133,55 +166,50 @@ impl AiController {
             if should_ground_jump || should_air_jump {
                 input.up = true;
             }
-        } else if me.grounded && me.standing_on_object.is_some() && dy > 75.0 && rng.next_f32() < 0.65 {
+        } else if me.grounded
+            && me.standing_on_object.is_some()
+            && dy > 75.0
+            && rng.next_f32() < 0.65
+        {
             // Drop down through one-way platform when opponent is fighting below
             input.down = true;
             input.up = true;
         } else if !me.grounded && me.air_jumps_left > 0 && me.vel.y > -60.0 && dy < -95.0 {
             input.up = true;
-        } else if dist_x < preferred_range - 50.0
-            && matches!(me.department, Department::Finance | Department::HrLegal)
-        {
-            // Zoners backstep to create space
-            if toward_right {
-                input.left = true;
-            } else {
-                input.right = true;
-            }
         }
 
-        // Offensive move selection
+        // Offensive close-quarters move selection
         let roll = rng.next_f32();
         match me.department {
             Department::Engineering => {
-                if dist_x < 85.0 {
+                if dist_x < 88.0 {
                     if roll < 0.50 {
                         input.light = true;
-                    } else if roll < 0.80 {
+                    } else if roll < 0.80 || !special_ok {
                         input.heavy = true;
                     } else {
                         input.special = true; // Hotfix Firewall
                     }
-                } else if dist_x < 220.0 && roll < 0.22 {
+                } else if dist_x < 155.0 && special_ok && roll < 0.18 {
                     input.special = true;
                 }
             }
             Department::Finance => {
-                if dist_x > 135.0 && roll < 0.55 {
-                    input.special = true; // Throw <td> cell
-                } else if dist_x < 130.0 {
-                    if roll < 0.55 {
-                        input.heavy = true; // Q4 Audit Slam shockwave
+                if dist_x < 122.0 {
+                    if special_ok && roll < 0.30 {
+                        input.special = true; // Forensic Audit golden ledger smash
+                    } else if roll < 0.68 {
+                        input.heavy = true; // Q4 Audit Slam ground tremor
                     } else {
                         input.light = true;
                     }
                 }
             }
             Department::Sales => {
-                if dist_x < 92.0 {
-                    if roll < 0.45 {
+                if dist_x < 94.0 {
+                    if special_ok && roll < 0.42 {
                         input.special = true; // Close the Deal command grab!
-                    } else if roll < 0.75 {
+                    } else if roll < 0.74 {
                         input.light = true;
                     } else {
                         input.heavy = true;
@@ -189,17 +217,16 @@ impl AiController {
                 }
             }
             Department::HrLegal => {
-                if dist_x > 130.0 && roll < 0.48 {
-                    // Hold down/back + special throws REDACTED bar
-                    input.down = true;
-                    input.special = true;
-                } else if dist_x < 95.0 {
-                    if roll < 0.40 {
+                if dist_x < 98.0 {
+                    if roll < 0.38 {
                         input.light = true;
-                    } else if roll < 0.72 {
+                    } else if roll < 0.68 || !special_ok {
                         input.heavy = true;
+                    } else if roll < 0.86 {
+                        input.down = true;
+                        input.special = true; // Cease & Desist gavel slam
                     } else {
-                        input.special = true; // Policy Freeze stance
+                        input.special = true; // Policy Freeze counter stance
                     }
                 }
             }

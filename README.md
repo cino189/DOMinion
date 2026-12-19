@@ -59,8 +59,16 @@ cargo run -- capture \
 | **Block** | Hold away from opponent | Hold away from opponent |
 | **Light Attack** | `J` | `,` or `1` |
 | **Heavy Attack** | `K` | `.` or `2` |
-| **Department Special** | `L` (`S + L` for HR `[REDACTED]` projectile) | `/` or `3` |
-| **Rip & Throw DOM Element** | `U` or `E` (press near bar/button, press again to throw) | `;` or `4` |
+| **Department Special** | `L` (HR: `S + L` gavel slam, plain `L` parry stance) | `/` or `3` |
+| **Rip & Throw DOM Element** | `U` or `E` (press near bar/button to rip it, then **hold** to charge the throw and release to let go) | `;` or `4` |
+
+### Combat Rules
+- **Specials are close-range only.** No department has a projectile special any more. After a special is used it goes on cooldown: 3.5 s for HR/Legal, 4 s for Finance and 4.5 s for Engineering and Sales. The gauge under each health bar shows when it is ready again.
+- **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, and the throw fires on its own at full charge. Hold up or down while releasing to aim higher or lower. A quick tap is a short lob.
+- **Size matters.** Bigger DOM elements hit harder and knock opponents further: a small icon does about half the damage of a button, and a large card about twice as much. This applies to thrown props, bars swung as bats, and loose debris.
+
+### Fighter Sprites
+Fighter art lives in `assets/sprites/`: one 5×2 atlas per department plus `manifest.json`, which lists the frames and pose animations. The atlases are embedded in the `dom-fighter` binary, so edit them and rebuild. If a department's art is missing, that fighter falls back to the built-in vector drawing.
 
 ### Gamepads (Xbox, PlayStation, Switch Pro, …)
 Controllers are assigned in connection order: the **first pad is P1** and the **second is P2**. They can be hot-plugged, and the keyboard keeps working alongside them.
@@ -70,14 +78,14 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 | **Move / Crouch / Jump** | Left stick or D-pad (flick twice to dash; down + up drops through) |
 | **Jump** | `A` |
 | **Light / Heavy / Special** | `X` / `Y` / `B` |
-| **Rip & Throw DOM Element** | `LB`, `RB` or `RT` |
+| **Rip & Throw DOM Element** | `LB`, `RB` or `RT` (hold to charge the throw) |
 | **Rematch** | `Start` (Menu) |
 | **Toggle 1P vs CPU / Local 2P** | `Back` (View) |
 
 > **Linux build requirement:** gamepad support uses `libudev`. Install its headers first: `sudo dnf install systemd-devel` (Fedora) or `sudo apt install libudev-dev` (Debian/Ubuntu).
 
 ### Hotkeys During Match
-- **`F2`**: Toggle **1P vs CPU** / **Local 2-Player**
+- **`F2`**: Toggle **Local 2-Player** (default) / **1P vs CPU** (or start with `--cpu`)
 - **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**
 - **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`)
 - **`R`**: Instant Rematch / Reset Arena Props
