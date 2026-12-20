@@ -1150,6 +1150,276 @@
           ]
         }
       ]
+    },
+    "corporate": {
+      "department": "corporate",
+      "file": "corporate.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            94,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            65,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            96,
+            148
+          ],
+          "content_offset_in_cell_px": [
+            64,
+            56
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            111,
+            146
+          ],
+          "content_offset_in_cell_px": [
+            56,
+            58
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            114,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            55,
+            55
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            97,
+            158
+          ],
+          "content_offset_in_cell_px": [
+            64,
+            40
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            94,
+            150
+          ],
+          "content_offset_in_cell_px": [
+            65,
+            54
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            130,
+            151
+          ],
+          "content_offset_in_cell_px": [
+            64,
+            53
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            153,
+            163
+          ],
+          "content_offset_in_cell_px": [
+            43,
+            41
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            97,
+            154
+          ],
+          "content_offset_in_cell_px": [
+            64,
+            50
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            149,
+            48
+          ],
+          "content_offset_in_cell_px": [
+            38,
+            156
+          ]
+        }
+      ]
     }
   }
 }

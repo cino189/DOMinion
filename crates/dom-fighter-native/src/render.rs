@@ -1,7 +1,7 @@
 use crate::fighter_sprites::FighterSprites;
 use dom_fighter_core::fighter::{
     Department, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
-    PERFECT_THROW_POWER, is_perfect_throw_power,
+    COMPLIANCE_TRAINING_FRAMES, PERFECT_THROW_POWER, is_perfect_throw_power,
 };
 use dom_fighter_core::math::{Rect as CoreRect, Vec2 as CoreVec2};
 use dom_fighter_core::sim::{
@@ -243,27 +243,6 @@ pub fn draw_match(
         }
     }
 
-    // 3. Engineering Hotfix Firewalls
-    for fw in &state.firewalls {
-        let r = tf.rect(fw.rect);
-        painter.rect(
-            r,
-            CornerRadius::same(3),
-            Color32::from_rgba_unmultiplied(35, 215, 255, 95),
-            Stroke::new(2.0, Color32::from_rgb(95, 245, 255)),
-            StrokeKind::Inside,
-        );
-        let step = (12.0 * tf.scale).max(5.0);
-        let mut y = r.top() + step;
-        while y < r.bottom() {
-            painter.line_segment(
-                [Pos2::new(r.left(), y), Pos2::new(r.right(), y)],
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(140, 250, 255, 150)),
-            );
-            y += step;
-        }
-    }
-
     // 4. Fighters
     for slot in 0..2 {
         let f = &state.fighters[slot];
@@ -435,6 +414,11 @@ fn department_palette(dept: Department) -> (Color32, Color32, Color32) {
             Color32::from_rgb(245, 85, 110),
             Color32::from_rgb(200, 150, 255),
         ),
+        Department::Corporate => (
+            Color32::from_rgb(30, 31, 38),
+            Color32::from_rgb(230, 190, 90),
+            Color32::from_rgb(255, 215, 120),
+        ),
     }
 }
 
@@ -514,24 +498,7 @@ fn draw_fighter(
         body.center().x + dir * 2.0 * s,
         torso_rect.top() - head_r * 0.78,
     );
-    if sprites.is_some() {
-        if matches!(f.status, FighterStatus::ParryStance { .. }) {
-            let guard_rect = Rect::from_center_size(
-                Pos2::new(
-                    torso_rect.center().x + dir * 22.0 * s,
-                    torso_rect.center().y,
-                ),
-                Vec2::new(14.0 * s, torso_rect.height() * 1.15),
-            );
-            painter.rect(
-                guard_rect,
-                CornerRadius::same(5),
-                Color32::from_rgba_unmultiplied(120, 230, 255, 120),
-                Stroke::new(2.0, aura_col),
-                StrokeKind::Inside,
-            );
-        }
-    } else {
+    if sprites.is_none() {
         // Legs / stride animation
         let stride = if pose == Pose::Move {
             ((f.anim_tick as f32 * 0.42).sin()) * 10.0 * s
@@ -623,16 +590,20 @@ fn draw_fighter(
                     StrokeKind::Inside,
                 );
             }
+            Department::Corporate => {
+                // Slicked-back silver hair
+                let hair = Rect::from_center_size(
+                    Pos2::new(head_center.x - dir * 2.0 * s, head_center.y - head_r * 0.78),
+                    Vec2::new(head_r * 1.9, 6.0 * s),
+                );
+                painter.rect_filled(hair, CornerRadius::same(3), Color32::from_rgb(185, 190, 200));
+            }
         }
 
         // Pose-specific arms / guard shield / attack streak
         match pose {
             Pose::Block => {
-                let shield_col = if matches!(f.status, FighterStatus::ParryStance { .. }) {
-                    Color32::from_rgba_unmultiplied(120, 230, 255, 165)
-                } else {
-                    Color32::from_rgba_unmultiplied(200, 220, 255, 95)
-                };
+                let shield_col = Color32::from_rgba_unmultiplied(200, 220, 255, 95);
                 let guard_rect = Rect::from_center_size(
                     Pos2::new(
                         torso_rect.center().x + dir * 18.0 * s,
@@ -725,6 +696,7 @@ fn draw_fighter(
         FontId::new((12.0 * s).clamp(10.0, 16.0), FontFamily::Monospace),
         tag_col,
     );
+    draw_status_effects(painter, f, Pos2::new(head_center.x, tag_y), s);
     if let Some(prop) = f.held_prop {
         if prop.kind == HeldPropKind::MeleeBar {
             let pip_r = (3.0 * s).max(2.0);
@@ -818,6 +790,72 @@ fn draw_fighter(
                 fill_col,
                 Stroke::new(1.2 * s, Color32::from_rgba_unmultiplied(10, 12, 20, 200)),
             ));
+        }
+    }
+}
+
+/// Markers for special-move effects on `f`, drawn above `above` (the P1/P2 tag): the compliance
+/// video HR made them watch, and the question marks of Sales' inverted controls.
+fn draw_status_effects(painter: &Painter, f: &FighterState, above: Pos2, s: f32) {
+    if let FighterStatus::ComplianceTraining { frames_left } = f.status {
+        let screen = Rect::from_center_size(
+            Pos2::new(above.x, above.y - 34.0 * s),
+            Vec2::new(78.0 * s, 44.0 * s),
+        );
+        painter.rect(
+            screen,
+            CornerRadius::same(4),
+            Color32::from_rgb(20, 24, 40),
+            Stroke::new(2.0 * s, Color32::from_rgb(200, 150, 255)),
+            StrokeKind::Outside,
+        );
+        // A little "play" triangle and the remaining time.
+        let c = Pos2::new(screen.left() + 16.0 * s, screen.center().y - 4.0 * s);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                c + Vec2::new(-5.0 * s, -7.0 * s),
+                c + Vec2::new(-5.0 * s, 7.0 * s),
+                c + Vec2::new(7.0 * s, 0.0),
+            ],
+            Color32::WHITE,
+            Stroke::NONE,
+        ));
+        let font = FontId::new((9.0 * s).clamp(8.0, 12.0), FontFamily::Monospace);
+        painter.text(
+            Pos2::new(screen.left() + 26.0 * s, screen.top() + 6.0 * s),
+            Align2::LEFT_TOP,
+            "COMPLIANCE\nTRAINING",
+            font.clone(),
+            Color32::from_rgb(230, 225, 255),
+        );
+        let secs = frames_left as f32 / FIXED_HZ;
+        let total = COMPLIANCE_TRAINING_FRAMES.max(1) as f32;
+        let progress = 1.0 - (frames_left as f32 / total).clamp(0.0, 1.0);
+        let bar = Rect::from_min_size(
+            Pos2::new(screen.left() + 4.0 * s, screen.bottom() - 7.0 * s),
+            Vec2::new((screen.width() - 8.0 * s) * progress, 3.0 * s),
+        );
+        painter.rect_filled(bar, CornerRadius::ZERO, Color32::from_rgb(245, 85, 110));
+        painter.text(
+            Pos2::new(screen.right() - 4.0 * s, screen.bottom() - 9.0 * s),
+            Align2::RIGHT_BOTTOM,
+            format!("{secs:.1}s"),
+            font,
+            Color32::from_rgb(170, 170, 200),
+        );
+    }
+
+    if f.confused_frames > 0 {
+        // Question marks circling the head; they fade out over the last half second.
+        let alpha = (f.confused_frames as f32 / 30.0).clamp(0.0, 1.0);
+        let col = Color32::from_rgba_unmultiplied(255, 200, 60, (235.0 * alpha) as u8);
+        let font = FontId::new((15.0 * s).clamp(11.0, 20.0), FontFamily::Proportional);
+        let center = Pos2::new(above.x, above.y + 22.0 * s);
+        let t = f.anim_tick as f32 * 0.09;
+        for i in 0..3 {
+            let a = t + i as f32 * std::f32::consts::TAU / 3.0;
+            let p = center + Vec2::new(a.cos() * 26.0 * s, a.sin() * 9.0 * s);
+            painter.text(p, Align2::CENTER_CENTER, "?", font.clone(), col);
         }
     }
 }
@@ -933,11 +971,19 @@ fn draw_held_prop(
             }
             painter.circle_filled(grip, (4.5 * s).max(2.0), accent_col);
         }
-        HeldPropKind::ThrowableCard => {
+        HeldPropKind::ThrowableCard | HeldPropKind::Container => {
             let aspect = (prop.size.x / prop.size.y.max(1.0)).clamp(0.6, 3.0);
-            let h = 28.0 * s;
-            let w = (h * aspect).clamp(36.0 * s, 74.0 * s);
-            let center = Pos2::new(head_center.x - dir * 4.0 * s, head_center.y - 30.0 * s);
+            // A lifted container is shown much bigger, hoisted high overhead.
+            let (h, max_w, lift) = if prop.kind == HeldPropKind::Container {
+                (prop.size.y.clamp(40.0, 80.0) * s, 150.0 * s, 26.0 * s)
+            } else {
+                (28.0 * s, 74.0 * s, 0.0)
+            };
+            let w = (h * aspect).clamp(36.0 * s, max_w);
+            let center = Pos2::new(
+                head_center.x - dir * 4.0 * s,
+                head_center.y - 30.0 * s - lift - h * 0.5 + 14.0 * s,
+            );
             let angle = -dir * 0.10;
             if let Some((tex_id, uv)) = textures.sprite_for(prop.object_id) {
                 draw_rotated_uv_quad(

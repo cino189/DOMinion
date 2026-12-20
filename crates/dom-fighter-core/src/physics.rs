@@ -3,14 +3,14 @@
 //! Fighters retain deterministic 60 Hz arcade controls, jumps, dashes, and hitbox frame-data,
 //! while syncing as kinematic capsules into Box2D so they physically kick debris and push loose
 //! DOM props. Meanwhile, dislodged UI elements, thrown cards/spears, destructible tables,
-//! firewall barriers, and UV-sliced DOM fragments are simulated as full rigid bodies with
+//! and UV-sliced DOM fragments are simulated as full rigid bodies with
 //! oriented-box collisions, friction, restitution, torque, stacking, and shockwave blasts.
 
 use crate::config::ObjectRole;
 use crate::fighter::{FighterState, FighterStatus};
 use crate::manifest::StageManifest;
 use crate::math::{Rect, Vec2};
-use crate::sim::{FirewallShield, RuntimeArenaObject, GRAVITY};
+use crate::sim::{RuntimeArenaObject, GRAVITY};
 use box2d_rust::body::{
     body_apply_angular_impulse, body_apply_linear_impulse_to_center, body_get_angular_velocity,
     body_get_linear_velocity, body_get_mass, body_get_position, body_get_rotation, body_is_valid,
@@ -42,7 +42,6 @@ const SUB_STEPS: i32 = 4;
 const CAT_BOUNDARY: u64 = 1 << 0;
 const CAT_PLATFORM_LEDGE: u64 = 1 << 1;
 const CAT_HAZARD_TABLE: u64 = 1 << 2;
-const CAT_FIREWALL: u64 = 1 << 3;
 const CAT_FIGHTER: u64 = 1 << 4;
 const CAT_LOOSE_PROP: u64 = 1 << 5;
 const CAT_THROWN_PROP: u64 = 1 << 6;
@@ -56,7 +55,6 @@ const KIND_FLOOR: u8 = 1;
 const KIND_WALL: u8 = 2;
 const KIND_PLATFORM_LEDGE: u8 = 3;
 const KIND_HAZARD_TABLE: u8 = 4;
-const KIND_FIREWALL: u8 = 5;
 const KIND_FIGHTER: u8 = 6;
 const KIND_LOOSE_PROP: u8 = 7;
 const KIND_THROWN_PROP: u8 = 8;
@@ -73,7 +71,6 @@ enum ShapeTag {
     Wall,
     PlatformLedge(u32),
     HazardTable(u32),
-    Firewall(u8),
     Fighter(u8),
     LooseProp(u32),
     ThrownProp(u64),
@@ -90,7 +87,6 @@ fn decode_tag(raw: u64) -> ShapeTag {
         KIND_WALL => ShapeTag::Wall,
         KIND_PLATFORM_LEDGE => ShapeTag::PlatformLedge(payload as u32),
         KIND_HAZARD_TABLE => ShapeTag::HazardTable(payload as u32),
-        KIND_FIREWALL => ShapeTag::Firewall(payload as u8),
         KIND_FIGHTER => ShapeTag::Fighter(payload as u8),
         KIND_LOOSE_PROP => ShapeTag::LooseProp(payload as u32),
         KIND_THROWN_PROP => ShapeTag::ThrownProp(payload),
@@ -117,7 +113,6 @@ pub enum ThrownImpactTarget {
     Floor,
     Wall,
     HazardTable(u32),
-    Firewall(u8),
     LooseProp(u32),
     ThrownProp(u64),
 }
@@ -154,7 +149,6 @@ pub struct DomPhysicsWorld {
     loose_prop_bodies: BTreeMap<u32, (BodyId, ShapeId, Vec2)>,
     thrown_prop_bodies: BTreeMap<u64, (BodyId, ShapeId)>,
     fragment_bodies: BTreeMap<u64, (BodyId, ShapeId)>,
-    firewall_bodies: Vec<BodyId>,
 }
 
 impl Clone for DomPhysicsWorld {
@@ -169,7 +163,6 @@ impl Clone for DomPhysicsWorld {
             loose_prop_bodies: self.loose_prop_bodies.clone(),
             thrown_prop_bodies: self.thrown_prop_bodies.clone(),
             fragment_bodies: self.fragment_bodies.clone(),
-            firewall_bodies: self.firewall_bodies.clone(),
         }
     }
 }
@@ -223,7 +216,6 @@ impl DomPhysicsWorld {
             loose_prop_bodies: BTreeMap::new(),
             thrown_prop_bodies: BTreeMap::new(),
             fragment_bodies: BTreeMap::new(),
-            firewall_bodies: Vec::new(),
         }
     }
 
@@ -430,7 +422,6 @@ impl DomPhysicsWorld {
             mask_bits: CAT_BOUNDARY
                 | CAT_PLATFORM_LEDGE
                 | CAT_HAZARD_TABLE
-                | CAT_FIREWALL
                 | CAT_FIGHTER
                 | CAT_LOOSE_PROP
                 | CAT_THROWN_PROP
@@ -499,7 +490,6 @@ impl DomPhysicsWorld {
             category_bits: CAT_THROWN_PROP,
             mask_bits: CAT_BOUNDARY
                 | CAT_HAZARD_TABLE
-                | CAT_FIREWALL
                 | CAT_LOOSE_PROP
                 | CAT_THROWN_PROP
                 | CAT_FRAGMENT,
@@ -561,7 +551,6 @@ impl DomPhysicsWorld {
             mask_bits: CAT_BOUNDARY
                 | CAT_PLATFORM_LEDGE
                 | CAT_HAZARD_TABLE
-                | CAT_FIREWALL
                 | CAT_FIGHTER
                 | CAT_LOOSE_PROP
                 | CAT_THROWN_PROP
@@ -602,37 +591,6 @@ impl DomPhysicsWorld {
             rotation: rot,
             angular_vel: ang_vel,
         })
-    }
-
-    /// Syncs active Engineering Hotfix Firewalls as rigid Box2D barriers.
-    pub fn sync_firewalls(&mut self, firewalls: &[FirewallShield]) {
-        for bid in self.firewall_bodies.drain(..) {
-            if body_is_valid(&self.world, bid) {
-                destroy_body(&mut self.world, bid);
-            }
-        }
-        for fw in firewalls {
-            let mut bd = default_body_def();
-            bd.type_ = BodyType::Static;
-            bd.position = to_pos(px_to_b2(fw.rect.center()));
-            let bid = create_body(&mut self.world, &bd);
-
-            let hw = (fw.rect.w * 0.5 * INV_PPM).max(0.08);
-            let hh = (fw.rect.h * 0.5 * INV_PPM).max(0.15);
-            let poly = make_box(hw, hh);
-
-            let mut sd = default_shape_def();
-            sd.material.friction = 0.25;
-            sd.material.restitution = 0.65;
-            sd.filter = Filter {
-                category_bits: CAT_FIREWALL,
-                mask_bits: CAT_LOOSE_PROP | CAT_THROWN_PROP | CAT_FRAGMENT,
-                group_index: 0,
-            };
-            sd.user_data = encode_tag(KIND_FIREWALL, fw.owner_slot as u64);
-            create_polygon_shape(&mut self.world, bid, &sd, &poly);
-            self.firewall_bodies.push(bid);
-        }
     }
 
     /// Syncs kinematic fighter capsules so dashes, walks, and jumps physically kick debris & props.
@@ -807,7 +765,7 @@ impl DomPhysicsWorld {
                 out.bounced_fragments.insert(uid);
             }
 
-            // Guarantee thrown props register touch against floor/firewall/tables even at low grazing angles
+            // Guarantee thrown props register touch against floor/tables even at low grazing angles
             Self::record_thrown_pair(
                 &mut out,
                 tag_a,
@@ -878,7 +836,6 @@ impl DomPhysicsWorld {
                 ShapeTag::Floor => Some(ThrownImpactTarget::Floor),
                 ShapeTag::Wall => Some(ThrownImpactTarget::Wall),
                 ShapeTag::HazardTable(id) => Some(ThrownImpactTarget::HazardTable(id)),
-                ShapeTag::Firewall(owner) => Some(ThrownImpactTarget::Firewall(owner)),
                 ShapeTag::LooseProp(id) => Some(ThrownImpactTarget::LooseProp(id)),
                 ShapeTag::ThrownProp(uid) => Some(ThrownImpactTarget::ThrownProp(uid)),
                 _ => None,

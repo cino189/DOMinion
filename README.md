@@ -4,7 +4,7 @@
 
 ## Architecture
 
-- **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 4 department archetypes (**Engineering, Finance, Sales, HR/Legal**), and rule-based AI.
+- **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 5 department archetypes (**Engineering, Finance, Sales, HR/Legal, Corporate**), and rule-based AI.
 - **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
 - **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2P split-keyboard + 1P vs CPU modes, and SF2-style HUD.
 
@@ -59,11 +59,21 @@ cargo run -- capture \
 | **Block** | Hold away from opponent | Hold away from opponent |
 | **Light Attack** | `J` | `,` or `1` |
 | **Heavy Attack** | `K` | `.` or `2` |
-| **Department Special** | `L` (HR: `S + L` gavel slam, plain `L` parry stance) | `/` or `3` |
+| **Department Special** | `L` (Corporate: press again while carrying to throw) | `/` or `3` |
 | **Rip & Throw DOM Element** | `U` or `E` (press near bar/button to rip it, then **hold** to charge the throw, aim with the movement keys, and release to let go) | `;` or `4` |
 
+### Department Specials
+Each special goes on cooldown after use; the gauge under each health bar shows when it is ready again.
+
+| Department | Special | Cooldown |
+| :--- | :--- | :--- |
+| **Engineering** | **Parallel Deploy:** pulls up to 6 grabbable props within reach off the page and fires them outward in a fan (left, over the top, right) at full power. Each does about two thirds of a normal full-power throw. With nothing in range, most of the cooldown comes back. | 6 s |
+| **Sales** | **Quick Question:** the opponent's directions are swapped (left ↔ right, up ↔ down, stick mirrored) for 4 s. Question marks circle their head while it lasts. | 9 s |
+| **HR / Legal** | **Mandatory Training:** the opponent stops to watch a compliance video for 2.5 s. They can't move, attack or block, but the first hit they take ends it. | 10 s |
+| **Finance** | **Hostile Takeover:** next to a data table or image, lifts the whole thing, contents included. Throw it like any other prop (hold grab, aim, release). It hits harder for every item inside, and on impact it bursts and sprays them out as live debris. With no container in reach, it is the **Forensic Audit** ledger smash instead. | 5 s |
+| **Corporate** | **Restructuring:** a lunging command grab that can't be blocked. The opponent is lifted overhead while the power meter bounces; aim with the stick and press Special again to throw them (it throws on its own after 2.5 s). They take damage when they crash into the floor, a platform or a wall (a wall splat hits harder), and whatever they land on gets smashed. | 5.5 s |
+
 ### Combat Rules
-- **Specials are close-range only.** No department has a projectile special any more. After a special is used it goes on cooldown: 3.5 s for HR/Legal, 4 s for Finance and 4.5 s for Engineering and Sales. The gauge under each health bar shows when it is ready again.
 - **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, then bounces back down and up again for as long as you hold, so you have to time the release. While charging, the fighter stands still and the movement keys, d-pad or left stick aim the throw instead (keyboard and d-pad aim in 8 directions; the stick aims at any angle). The arrow from the fighter's chest shows the aim, and it keeps its last direction when you let go of the stick. With no direction held, the throw goes forward on a slight upward arc. A quick tap is a short lob.
 - **Perfect throws.** The thin magenta slot at the top of the meter is the perfect zone, about 1/12 s each time the meter peaks. The meter flashes while it is inside it. Releasing there throws about 18% faster, adds 30% damage and always knocks the opponent down.
 - **How a thrown prop hits.** Damage and knockback are settled at impact, not at release:
@@ -93,5 +103,5 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 ### Hotkeys During Match
 - **`F2`**: Toggle **Local 2-Player** (default) / **1P vs CPU** (or start with `--cpu`)
 - **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**
-- **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`)
+- **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`, `Corporate`)
 - **`R`**: Instant Rematch / Reset Arena Props

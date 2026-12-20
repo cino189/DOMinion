@@ -22,6 +22,7 @@ fn embedded_atlas(file: &str) -> Option<&'static [u8]> {
         "finance.png" => include_bytes!("../../../assets/sprites/finance.png"),
         "sales.png" => include_bytes!("../../../assets/sprites/sales.png"),
         "hr_legal.png" => include_bytes!("../../../assets/sprites/hr_legal.png"),
+        "corporate.png" => include_bytes!("../../../assets/sprites/corporate.png"),
         _ => return None,
     })
 }
@@ -309,7 +310,17 @@ mod tests {
     fn embedded_sprites_cover_every_department_and_pose() {
         let ctx = EguiContext::default();
         let sprites = FighterSprites::load(&ctx).expect("sprite manifest loads");
+        let manifest: Manifest = serde_json::from_str(MANIFEST_JSON).expect("manifest parses");
         for dept in Department::ALL {
+            // A department whose art hasn't been added yet (not in the manifest) is drawn
+            // procedurally; one that is listed must load completely.
+            let listed = manifest
+                .characters
+                .values()
+                .any(|ch| Department::from_slug(&ch.department) == Some(dept));
+            if !listed {
+                continue;
+            }
             let d = sprites
                 .departments
                 .get(&dept)

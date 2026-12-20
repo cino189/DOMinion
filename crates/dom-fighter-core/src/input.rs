@@ -55,6 +55,20 @@ impl RawInput {
         }
     }
 
+    /// The same input with every direction flipped: left/right and up/down swap and the analog
+    /// stick is mirrored. Used while a fighter is confused by Sales' "Quick Question".
+    pub fn inverted(self) -> Self {
+        Self {
+            left: self.right,
+            right: self.left,
+            up: self.down,
+            down: self.up,
+            stick_x: self.stick_x.saturating_neg(),
+            stick_y: self.stick_y.saturating_neg(),
+            ..self
+        }
+    }
+
     /// Analog stick value for a -1.0..=1.0 axis reading.
     pub fn stick_axis(v: f32) -> i8 {
         if v.is_finite() {

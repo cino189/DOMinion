@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn melee_attack_connects_and_policy_freeze_counters() {
+    fn hr_mandatory_training_freezes_opponent_until_hit() {
         let mut state = MatchState::new(
             sample_manifest(),
             Department::Engineering,
@@ -189,10 +189,67 @@ mod tests {
             false,
         );
         state.phase = RoundPhase::Fighting;
-        state.fighters[0].pos = Vec2::new(500.0, 660.0);
-        state.fighters[1].pos = Vec2::new(555.0, 660.0);
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(500.0, floor_y);
+        state.fighters[1].pos = Vec2::new(620.0, floor_y);
 
-        // P2 activates HR/Legal Policy Freeze parry stance!
+        // P2 (HR) uses Mandatory Training; it lands after the wind-up.
+        let special = RawInput {
+            special: true,
+            ..Default::default()
+        };
+        state.tick(RawInput::default(), special);
+        for _ in 0..20 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(matches!(
+            state.fighters[0].status,
+            FighterStatus::ComplianceTraining { .. }
+        ));
+
+        // While watching, P1 can't walk away.
+        let x_before = state.fighters[0].pos.x;
+        let walk_left = RawInput {
+            left: true,
+            ..Default::default()
+        };
+        for _ in 0..30 {
+            state.tick(walk_left, RawInput::default());
+        }
+        assert!((state.fighters[0].pos.x - x_before).abs() < 1.0);
+
+        // HR walks in and hits: the hit lands (can't be blocked) and ends the training.
+        state.fighters[1].pos = Vec2::new(state.fighters[0].pos.x + 55.0, floor_y);
+        let hp_before = state.fighters[0].hp;
+        state.tick(
+            walk_left,
+            RawInput {
+                light: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..10 {
+            state.tick(walk_left, RawInput::default());
+        }
+        assert!(state.fighters[0].hp < hp_before);
+        assert!(!matches!(
+            state.fighters[0].status,
+            FighterStatus::ComplianceTraining { .. }
+        ));
+    }
+
+    #[test]
+    fn hr_mandatory_training_wears_off() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Engineering,
+            Department::HrLegal,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(300.0, floor_y);
+        state.fighters[1].pos = Vec2::new(900.0, floor_y);
         state.tick(
             RawInput::default(),
             RawInput {
@@ -200,28 +257,358 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!(matches!(
-            state.fighters[1].status,
-            FighterStatus::ParryStance { .. }
-        ));
+        for _ in 0..(20 + crate::fighter::COMPLIANCE_TRAINING_FRAMES) {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[0].can_act());
+    }
 
-        // P1 throws a light attack right into Policy Freeze
-        let p1_hp_before = state.fighters[0].hp;
-        let p2_hp_before = state.fighters[1].hp;
+    #[test]
+    fn sales_quick_question_inverts_opponent_controls() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Sales,
+            Department::Engineering,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(200.0, floor_y);
+        state.fighters[1].pos = Vec2::new(950.0, floor_y);
         state.tick(
             RawInput {
-                light: true,
+                special: true,
                 ..Default::default()
             },
             RawInput::default(),
         );
-        for _ in 0..20 {
+        for _ in 0..16 {
             state.tick(RawInput::default(), RawInput::default());
         }
+        assert!(state.fighters[1].confused_frames > 0);
 
-        // HR/Legal took zero damage and Engineering got counter-stunned & damaged!
-        assert_eq!(state.fighters[1].hp, p2_hp_before);
-        assert!(state.fighters[0].hp < p1_hp_before);
+        // Holding right walks P2 left while confused...
+        let right = RawInput {
+            right: true,
+            ..Default::default()
+        };
+        let x0 = state.fighters[1].pos.x;
+        for _ in 0..20 {
+            state.tick(RawInput::default(), right);
+        }
+        assert!(state.fighters[1].pos.x < x0 - 20.0);
+
+        // ...and right again once it wears off.
+        while state.fighters[1].confused_frames > 0 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        state.tick(RawInput::default(), RawInput::default());
+        let x1 = state.fighters[1].pos.x;
+        for _ in 0..20 {
+            state.tick(RawInput::default(), right);
+        }
+        assert!(state.fighters[1].pos.x > x1 + 20.0);
+    }
+
+    #[test]
+    fn engineering_parallel_deploy_fires_nearby_props_in_all_directions() {
+        let cfg = MappingConfig::default_heuristic();
+        let button = &cfg.mappings[3];
+        let mut objects = Vec::new();
+        for (i, x) in [380.0f32, 450.0, 560.0, 630.0].into_iter().enumerate() {
+            objects.push(ArenaObject::from_mapping(
+                20 + i as u32,
+                button,
+                Rect::new(x, 520.0, 70.0, 28.0),
+                None,
+                None,
+                Some(format!("Button {i}")),
+            ));
+        }
+        // One far away that must stay put.
+        objects.push(ArenaObject::from_mapping(
+            30,
+            button,
+            Rect::new(1150.0, 300.0, 70.0, 28.0),
+            None,
+            None,
+            Some("Far".to_string()),
+        ));
+        let manifest = StageManifest {
+            title: "Deploy".to_string(),
+            source_url: "https://acme.example/".to_string(),
+            viewport_width: 1280.0,
+            viewport_height: 720.0,
+            device_pixel_ratio: 1.0,
+            floor_y: 660.0,
+            background_path: "background.png".to_string(),
+            objects,
+        };
+        let mut state = MatchState::new(manifest, Department::Engineering, Department::Sales, false);
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(510.0, floor_y);
+        state.fighters[1].pos = Vec2::new(1000.0, floor_y);
+
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..13 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert_eq!(state.projectiles.len(), 4);
+        assert!(state.projectiles.iter().any(|p| p.vel.x < -300.0));
+        assert!(state.projectiles.iter().any(|p| p.vel.x > 300.0));
+        assert!(state.projectiles.iter().all(|p| p.vel.length() > 700.0));
+        let far = state.objects.iter().find(|o| o.data.id == 30).unwrap();
+        assert!(far.intact);
+    }
+
+    #[test]
+    fn engineering_parallel_deploy_with_nothing_nearby_refunds_cooldown() {
+        let manifest = StageManifest {
+            objects: Vec::new(),
+            ..sample_manifest()
+        };
+        let mut state = MatchState::new(manifest, Department::Engineering, Department::Sales, false);
+        state.phase = RoundPhase::Fighting;
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..13 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.projectiles.is_empty());
+        assert!(state.fighters[0].special_cooldown_frames <= 60);
+    }
+
+    fn table_with_cells_manifest() -> StageManifest {
+        let cfg = MappingConfig::default_heuristic();
+        let table_mapping = &cfg.mappings[4];
+        let table_rect = Rect::new(300.0, 520.0, 300.0, 130.0);
+        let mut objects = vec![ArenaObject::from_mapping(
+            10,
+            table_mapping,
+            table_rect,
+            None,
+            None,
+            Some("Allocation Grid".to_string()),
+        )];
+        for i in 0..6u32 {
+            let col = (i % 3) as f32;
+            let row = (i / 3) as f32;
+            objects.push(ArenaObject::contained_cell(
+                100 + i,
+                10,
+                Rect::new(320.0 + col * 92.0, 560.0 + row * 34.0, 78.0, 24.0),
+                10,
+                Rect::new(0.1 * col, 0.3 + 0.25 * row, 0.25, 0.2),
+                None,
+                Some(format!("Cell #{i}")),
+            ));
+        }
+        StageManifest {
+            title: "Takeover".to_string(),
+            source_url: "https://acme.example/".to_string(),
+            viewport_width: 1280.0,
+            viewport_height: 720.0,
+            device_pixel_ratio: 1.0,
+            floor_y: 660.0,
+            background_path: "background.png".to_string(),
+            objects,
+        }
+    }
+
+    #[test]
+    fn finance_lifts_a_whole_table_and_its_contents_burst_out_on_impact() {
+        let mut state = MatchState::new(
+            table_with_cells_manifest(),
+            Department::Finance,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(640.0, floor_y);
+        state.fighters[1].pos = Vec2::new(940.0, floor_y);
+
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        let held = state.fighters[0].held_prop.expect("Finance lifts the table");
+        assert_eq!(held.kind, HeldPropKind::Container);
+        assert_eq!(held.object_id, 10);
+        assert!(held.size.x <= 200.0 && held.size.y <= 140.0);
+        // The table is gone from the page but its cells ride along, still sealed inside.
+        assert!(!state.objects[0].intact);
+        assert!(state.objects[1..].iter().all(|o| o.locked_in_parent && o.intact));
+
+        // Throw it at P2.
+        state.tick(RawInput::default(), RawInput::default());
+        let aim = RawInput {
+            grab: true,
+            stick_x: 127,
+            stick_y: 20,
+            ..Default::default()
+        };
+        for _ in 0..40 {
+            state.tick(aim, RawInput::default());
+        }
+        state.tick(RawInput::default(), RawInput::default());
+        assert_eq!(state.projectiles.len(), 1);
+        assert!(matches!(
+            state.projectiles[0].visual,
+            crate::sim::ProjectileVisual::UiProp {
+                container: true,
+                ..
+            }
+        ));
+
+        let hp_before = state.fighters[1].hp;
+        for _ in 0..90 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.projectiles.is_empty());
+        assert!(state.fighters[1].hp < hp_before, "the thrown table should hit P2");
+        // Its contents burst out as loose, grabbable props.
+        assert!(state.objects[1..]
+            .iter()
+            .all(|o| o.intact && o.dislodged && !o.locked_in_parent));
+    }
+
+    #[test]
+    fn finance_special_without_a_container_is_the_audit_smash() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Finance,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(150.0, floor_y);
+        state.fighters[1].pos = Vec2::new(1100.0, floor_y);
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        assert!(state.fighters[0].held_prop.is_none());
+        assert!(matches!(
+            state.fighters[0].status,
+            FighterStatus::Attack { spec, .. } if spec.kind == MoveKind::Special
+        ));
+    }
+
+    #[test]
+    fn corporate_grabs_and_throws_the_opponent() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Corporate,
+            Department::Engineering,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(150.0, floor_y);
+        state.fighters[1].pos = Vec2::new(215.0, floor_y);
+
+        let special = RawInput {
+            special: true,
+            ..Default::default()
+        };
+        state.tick(special, RawInput::default());
+        for _ in 0..20 {
+            state.tick(RawInput::default(), RawInput::default());
+            if matches!(state.fighters[1].status, FighterStatus::Carried { .. }) {
+                break;
+            }
+        }
+        assert!(matches!(
+            state.fighters[1].status,
+            FighterStatus::Carried { by: 0 }
+        ));
+        assert!(matches!(
+            state.fighters[0].status,
+            FighterStatus::CarryingFighter { .. }
+        ));
+        // Held overhead, above the carrier.
+        assert!(state.fighters[1].pos.y < state.fighters[0].pos.y - 90.0);
+
+        // Aim right and press Special again to throw.
+        let aim_right = RawInput {
+            stick_x: 127,
+            stick_y: 30,
+            ..Default::default()
+        };
+        for _ in 0..30 {
+            state.tick(aim_right, RawInput::default());
+        }
+        let hp_before = state.fighters[1].hp;
+        state.tick(
+            RawInput {
+                special: true,
+                ..aim_right
+            },
+            RawInput::default(),
+        );
+        assert!(state.fighters[1].thrown_by == Some(0));
+        assert!(state.fighters[1].vel.x > 400.0);
+
+        let mut crashed = false;
+        for _ in 0..240 {
+            state.tick(RawInput::default(), RawInput::default());
+            assert!(state.fighters[1].pos.y <= floor_y + 0.5);
+            if state.fighters[1].thrown_by.is_none() {
+                crashed = true;
+            }
+        }
+        assert!(crashed, "the thrown fighter crashes into something");
+        assert!(state.fighters[1].hp < hp_before - 30.0);
+        assert!(state.fighters[1].grounded);
+        assert!(state.fighters[1].pos.x > 400.0, "thrown to the right");
+    }
+
+    #[test]
+    fn corporate_auto_throws_after_holding_too_long() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Corporate,
+            Department::Engineering,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(500.0, floor_y);
+        state.fighters[1].pos = Vec2::new(565.0, floor_y);
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..(20 + crate::fighter::MAX_CARRY_FRAMES) {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(!matches!(
+            state.fighters[1].status,
+            FighterStatus::Carried { .. }
+        ));
     }
 
     #[test]
@@ -553,7 +940,7 @@ mod tests {
     }
 
     #[test]
-    fn grounded_hits_firewalls_and_parries_never_cause_zero_gravity_floating() {
+    fn grounded_hits_never_cause_zero_gravity_floating() {
         let mut state = MatchState::new(
             sample_manifest(),
             Department::Engineering,
@@ -580,23 +967,6 @@ mod tests {
         assert!(state.fighters[1].grounded);
         assert!((state.fighters[1].pos.y - floor_y).abs() < 0.5);
         assert_eq!(state.fighters[1].vel.y, 0.0);
-
-        // 2. Engineering Hotfix Firewall zap (upward pop) must apply gravity & land back on floor
-        state.fighters[0].pos = Vec2::new(500.0, floor_y);
-        state.fighters[1].pos = Vec2::new(552.0, floor_y);
-        state.tick(
-            RawInput {
-                special: true,
-                ..Default::default()
-            },
-            RawInput::default(),
-        );
-        for _ in 0..110 {
-            state.tick(RawInput::default(), RawInput::default());
-            assert!(state.fighters[1].pos.y >= 40.0);
-        }
-        assert!(state.fighters[1].grounded);
-        assert!((state.fighters[1].pos.y - floor_y).abs() < 0.5);
 
         // 3. Even a synthetic corrupted state (`grounded = true` with `vel.y = -200`) self-heals
         state.fighters[1].grounded = true;

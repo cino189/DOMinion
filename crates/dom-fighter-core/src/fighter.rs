@@ -47,10 +47,28 @@ pub enum Department {
     Finance,
     Sales,
     HrLegal,
+    Corporate,
 }
 
+/// How long Sales' "Quick Question" keeps the opponent's directions inverted (4 s).
+pub const SALES_CONFUSION_FRAMES: u16 = 240;
+/// How long HR's "Mandatory Training" keeps the opponent watching a compliance video (2.5 s).
+/// The first hit they take ends it.
+pub const COMPLIANCE_TRAINING_FRAMES: u16 = 150;
+/// Corporate auto-throws a carried opponent after this long (2.5 s).
+pub const MAX_CARRY_FRAMES: u16 = 150;
+/// Corporate ignores Special presses for this long after the grab so a mashed press doesn't
+/// throw the opponent straight away.
+pub const CARRY_MIN_FRAMES: u16 = 10;
+
 impl Department {
-    pub const ALL: [Self; 4] = [Self::Engineering, Self::Finance, Self::Sales, Self::HrLegal];
+    pub const ALL: [Self; 5] = [
+        Self::Engineering,
+        Self::Finance,
+        Self::Sales,
+        Self::HrLegal,
+        Self::Corporate,
+    ];
 
     pub fn display_name(self) -> &'static str {
         match self {
@@ -58,25 +76,28 @@ impl Department {
             Self::Finance => "FINANCE",
             Self::Sales => "SALES",
             Self::HrLegal => "HR / LEGAL",
+            Self::Corporate => "CORPORATE",
         }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Self::Engineering => "Rushdown / Hotfix Tech",
-            Self::Finance => "Breaker / Q4 Audit",
-            Self::Sales => "Grappler / Deal Closer",
-            Self::HrLegal => "Counter / Policy Control",
+            Self::Engineering => "Scatter / Parallel Deploy",
+            Self::Finance => "Breaker / Hostile Takeover",
+            Self::Sales => "Trickster / Quick Question",
+            Self::HrLegal => "Control / Mandatory Training",
+            Self::Corporate => "Grappler / Restructuring",
         }
     }
 
     /// Cooldown in 60 Hz simulation frames after triggering a department special move.
     pub fn special_cooldown_frames(self) -> u16 {
         match self {
-            Self::Engineering => 270, // 4.5s
-            Self::Finance => 240,     // 4.0s
-            Self::Sales => 270,       // 4.5s
-            Self::HrLegal => 210,     // 3.5s
+            Self::Engineering => 360, // 6s
+            Self::Finance => 300,     // 5s
+            Self::Sales => 540,       // 9s (the confusion itself lasts 4s)
+            Self::HrLegal => 600,     // 10s (the training itself lasts 2.5s)
+            Self::Corporate => 330,   // 5.5s
         }
     }
 
@@ -86,6 +107,7 @@ impl Department {
             Self::Finance => "finance",
             Self::Sales => "sales",
             Self::HrLegal => "hr_legal",
+            Self::Corporate => "corporate",
         }
     }
 
@@ -95,6 +117,7 @@ impl Department {
             "finance" | "fin" | "accounting" => Some(Self::Finance),
             "sales" | "growth" | "bizdev" => Some(Self::Sales),
             "hr" | "legal" | "hr_legal" | "hr-legal" | "hr/legal" => Some(Self::HrLegal),
+            "corporate" | "corp" | "exec" | "executive" | "management" => Some(Self::Corporate),
             _ => None,
         }
     }
@@ -136,6 +159,15 @@ impl Department {
                 width: 50.0,
                 height: 96.0,
                 damage_taken_meter_mult: 1.2,
+            },
+            Self::Corporate => FighterStats {
+                max_hp: 1100.0,
+                walk_speed: 250.0,
+                dash_speed: 430.0,
+                jump_speed: 900.0,
+                width: 56.0,
+                height: 102.0,
+                damage_taken_meter_mult: 1.0,
             },
         }
     }
@@ -197,6 +229,9 @@ pub enum HeldPropKind {
     /// Histogram/chart bar or elongated UI bar that can be swung as a 3-hit melee bat
     /// (`Light`/`Heavy`) or hurled like a spear (`Grab`).
     MeleeBar,
+    /// A whole destructible container (data table, image) lifted by Finance's special. It is
+    /// thrown like a card and bursts open on impact, spraying its contents.
+    Container,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -299,30 +334,13 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
             unblockable_grab: false,
             knockdown: false,
         },
-        (Department::Engineering, MoveKind::Special) => {
-            // Hotfix Firewall deployment strike + temporary barrier spawn
-            MoveSpec {
-                kind,
-                startup_frames: 6,
-                active_frames: 6,
-                recovery_frames: 12,
-                forward_offset: 28.0,
-                vertical_offset: -86.0,
-                box_w: 54.0,
-                box_h: 82.0,
-                damage: 65.0,
-                chip_damage: 10.0,
-                hitstun_frames: 18,
-                blockstun_frames: 12,
-                hitstop_frames: 7,
-                knockback: Vec2::new(280.0, -150.0),
-                is_heavy: true,
-                unblockable_grab: false,
-                knockdown: false,
-            }
-        }
+        // Effect-only specials: no hitbox, the effect fires on the first active frame (see
+        // `MatchState::trigger_move_side_effects`). Startup is the wind-up the opponent can punish.
+        (Department::Engineering, MoveKind::Special) => effect_only_spec(kind, 12, 16),
+        (Department::Sales, MoveKind::Special) => effect_only_spec(kind, 14, 18),
+        (Department::HrLegal, MoveKind::Special) => effect_only_spec(kind, 16, 20),
         (Department::Finance, MoveKind::Special) => {
-            // Forensic Audit: close-range golden ledger overhead smash (no ranged projectile!)
+            // Forensic Audit: the fallback when no container is in reach for Hostile Takeover.
             MoveSpec {
                 kind,
                 startup_frames: 9,
@@ -343,8 +361,9 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
                 knockdown: true,
             }
         }
-        (Department::Sales, MoveKind::Special) => {
-            // "Close the Deal" lunging command grab -> slams opponent onto nearest KPI card/table!
+        (Department::Corporate, MoveKind::Special) => {
+            // "Restructuring": lunging command grab. On contact the opponent is lifted overhead and
+            // thrown with the next Special press (see `FighterStatus::CarryingFighter`).
             MoveSpec {
                 kind,
                 startup_frames: 7,
@@ -354,37 +373,15 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
                 vertical_offset: -78.0,
                 box_w: 66.0,
                 box_h: 58.0,
-                damage: 125.0,
+                damage: 30.0,
                 chip_damage: 0.0,
                 hitstun_frames: 28,
                 blockstun_frames: 0,
-                hitstop_frames: 11,
-                knockback: Vec2::new(310.0, -320.0),
+                hitstop_frames: 8,
+                knockback: Vec2::ZERO,
                 is_heavy: true,
                 unblockable_grab: true,
-                knockdown: true,
-            }
-        }
-        (Department::HrLegal, MoveKind::Special) => {
-            // "Cease & Desist" close-range crimson gavel slam (neutral grounded Special enters Policy Freeze parry)
-            MoveSpec {
-                kind,
-                startup_frames: 8,
-                active_frames: 6,
-                recovery_frames: 15,
-                forward_offset: 20.0,
-                vertical_offset: -84.0,
-                box_w: 76.0,
-                box_h: 72.0,
-                damage: 104.0,
-                chip_damage: 16.0,
-                hitstun_frames: 23,
-                blockstun_frames: 14,
-                hitstop_frames: 9,
-                knockback: Vec2::new(345.0, -225.0),
-                is_heavy: true,
-                unblockable_grab: false,
-                knockdown: true,
+                knockdown: false,
             }
         }
         (_, MoveKind::PropGrabThrow) => MoveSpec {
@@ -447,6 +444,29 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
     }
 }
 
+/// A special with no hitbox of its own (its effect is applied when it becomes active).
+fn effect_only_spec(kind: MoveKind, startup_frames: u16, recovery_frames: u16) -> MoveSpec {
+    MoveSpec {
+        kind,
+        startup_frames,
+        active_frames: 2,
+        recovery_frames,
+        forward_offset: 0.0,
+        vertical_offset: 0.0,
+        box_w: 0.0,
+        box_h: 0.0,
+        damage: 0.0,
+        chip_damage: 0.0,
+        hitstun_frames: 0,
+        blockstun_frames: 0,
+        hitstop_frames: 0,
+        knockback: Vec2::ZERO,
+        is_heavy: false,
+        unblockable_grab: false,
+        knockdown: false,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum FighterStatus {
     Idle,
@@ -468,8 +488,20 @@ pub enum FighterStatus {
         frames: u16,
         aim: Vec2,
     },
-    ParryStance {
+    /// HR's "Mandatory Training": stuck watching a compliance video. Can't act or block; the
+    /// first hit taken ends it.
+    ComplianceTraining {
         frames_left: u16,
+    },
+    /// Corporate holding the opponent overhead. The throw power meter bounces while `frames`
+    /// counts up; the next Special press throws along `aim`.
+    CarryingFighter {
+        frames: u16,
+        aim: Vec2,
+    },
+    /// Being carried by the fighter in slot `by`.
+    Carried {
+        by: u8,
     },
     Hitstun {
         frames_left: u16,
@@ -506,6 +538,15 @@ pub struct FighterState {
     pub anim_tick: u32,
     pub rounds_won: u8,
     pub combo_hits_taken: u8,
+    /// Frames left with left/right and up/down swapped (Sales' "Quick Question").
+    #[serde(default)]
+    pub confused_frames: u16,
+    /// Set while flying after being thrown by Corporate: the slot that threw this fighter and
+    /// the damage the crash will deal.
+    #[serde(default)]
+    pub thrown_by: Option<u8>,
+    #[serde(default)]
+    pub thrown_damage: f32,
 }
 
 impl FighterState {
@@ -532,6 +573,9 @@ impl FighterState {
             anim_tick: 0,
             rounds_won: 0,
             combo_hits_taken: 0,
+            confused_frames: 0,
+            thrown_by: None,
+            thrown_damage: 0.0,
         }
     }
 
@@ -552,6 +596,9 @@ impl FighterState {
         self.status = FighterStatus::Idle;
         self.held_prop = None;
         self.combo_hits_taken = 0;
+        self.confused_frames = 0;
+        self.thrown_by = None;
+        self.thrown_damage = 0.0;
     }
 
     pub fn held_prop_id(&self) -> Option<u32> {
@@ -573,7 +620,8 @@ impl FighterState {
 
     pub fn throw_charge_ratio(&self) -> Option<f32> {
         match self.status {
-            FighterStatus::ChargingThrow { frames, .. } => Some(throw_power_for_frames(frames)),
+            FighterStatus::ChargingThrow { frames, .. }
+            | FighterStatus::CarryingFighter { frames, .. } => Some(throw_power_for_frames(frames)),
             _ => None,
         }
     }
@@ -581,7 +629,8 @@ impl FighterState {
     /// Current throw aim (unit vector, screen space) while charging a throw.
     pub fn throw_aim(&self) -> Option<Vec2> {
         match self.status {
-            FighterStatus::ChargingThrow { aim, .. } => Some(aim),
+            FighterStatus::ChargingThrow { aim, .. }
+            | FighterStatus::CarryingFighter { aim, .. } => Some(aim),
             _ => None,
         }
     }
@@ -613,7 +662,7 @@ impl FighterState {
     pub fn hurtbox(&self) -> Option<Hurtbox> {
         if matches!(
             self.status,
-            FighterStatus::Knockdown { .. } | FighterStatus::Ko
+            FighterStatus::Knockdown { .. } | FighterStatus::Ko | FighterStatus::Carried { .. }
         ) {
             None
         } else {
@@ -632,6 +681,8 @@ impl FighterState {
         } = self.status
         {
             if !hit_connected
+                && spec.box_w > 0.0
+                && spec.box_h > 0.0
                 && frame >= spec.startup_frames
                 && frame < spec.startup_frames + spec.active_frames
             {
@@ -662,8 +713,10 @@ impl FighterState {
     pub fn pose(&self, holding_back: bool) -> Pose {
         match self.status {
             FighterStatus::Ko | FighterStatus::Knockdown { .. } => Pose::Ko,
-            FighterStatus::Hitstun { .. } => Pose::Hit,
-            FighterStatus::Blockstun { .. } | FighterStatus::ParryStance { .. } => Pose::Block,
+            FighterStatus::Hitstun { .. } | FighterStatus::Carried { .. } => Pose::Hit,
+            FighterStatus::Blockstun { .. } => Pose::Block,
+            FighterStatus::ComplianceTraining { .. } => Pose::Idle,
+            FighterStatus::CarryingFighter { .. } => Pose::HeavySpecial,
             FighterStatus::Attack { spec, .. } => match spec.kind {
                 MoveKind::Light | MoveKind::PropGrabThrow | MoveKind::BatLight => Pose::LightAttack,
                 MoveKind::Heavy | MoveKind::Special | MoveKind::BatHeavy => Pose::HeavySpecial,

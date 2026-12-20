@@ -1,6 +1,7 @@
 use crate::config::ObjectRole;
 use crate::fighter::{
-    Department, FighterState, FighterStatus, HeldPropKind, MAX_THROW_CHARGE_FRAMES,
+    throw_power_for_frames, Department, FighterState, FighterStatus, HeldPropKind,
+    CARRY_MIN_FRAMES, MAX_THROW_CHARGE_FRAMES,
 };
 use crate::input::RawInput;
 use crate::math::XorShift32;
@@ -27,6 +28,16 @@ impl AiController {
         let dy = opp.pos.y - me.pos.y;
         let dist_x = dx.abs();
         let toward_right = dx > 0.0;
+
+        // Corporate carrying the opponent: throw near the top of the power meter, pulsing Special
+        // so the input buffer sees a fresh press.
+        if let FighterStatus::CarryingFighter { frames, .. } = me.status {
+            let ready = frames >= CARRY_MIN_FRAMES && throw_power_for_frames(frames) >= 0.82;
+            return RawInput {
+                special: ready && frames % 2 == 0,
+                ..Default::default()
+            };
+        }
 
         // Worms-style hold-to-charge: keep holding Grab until the desired throw power is reached!
         if self.grab_hold_frames > 0 {
@@ -77,18 +88,14 @@ impl AiController {
         let mut input = RawInput::default();
         let special_ok = me.special_ready();
 
-        // Defensive reaction: block or parry when opponent is attacking up close!
+        // Defensive reaction: block when opponent is attacking up close!
         let opp_attacking = matches!(opp.status, FighterStatus::Attack { .. });
         if opp_attacking && dist_x < 145.0 && rng.next_f32() < 0.68 {
-            if me.department == Department::HrLegal && special_ok && rng.next_f32() < 0.55 {
-                input.special = true; // Policy Freeze parry!
+            // Hold away to block
+            if toward_right {
+                input.left = true;
             } else {
-                // Hold away to block
-                if toward_right {
-                    input.left = true;
-                } else {
-                    input.right = true;
-                }
+                input.right = true;
             }
             self.cached_input = input;
             self.pulse_buttons = input;
@@ -129,7 +136,7 @@ impl AiController {
                         return input;
                     }
                 }
-                HeldPropKind::ThrowableCard => {
+                HeldPropKind::ThrowableCard | HeldPropKind::Container => {
                     if dist_x > 85.0 {
                         if toward_right {
                             input.right = true;
@@ -167,6 +174,7 @@ impl AiController {
             Department::Sales => 64.0,
             Department::Finance => 82.0,
             Department::HrLegal => 76.0,
+            Department::Corporate => 70.0,
         };
 
         if dist_x > preferred_range + 26.0 {
@@ -194,25 +202,52 @@ impl AiController {
             input.up = true;
         }
 
-        // Offensive close-quarters move selection
+        // Offensive move selection
         let roll = rng.next_f32();
+        let opp_open = !matches!(
+            opp.status,
+            FighterStatus::Knockdown { .. } | FighterStatus::Ko | FighterStatus::Carried { .. }
+        );
         match me.department {
             Department::Engineering => {
-                if dist_x < 88.0 {
-                    if roll < 0.50 {
-                        input.light = true;
-                    } else if roll < 0.80 || !special_ok {
-                        input.heavy = true;
-                    } else {
-                        input.special = true; // Hotfix Firewall
-                    }
-                } else if dist_x < 155.0 && special_ok && roll < 0.18 {
+                // Parallel Deploy is worth it with a few props around.
+                let center = me.body_rect().center();
+                let props_near = objects
+                    .iter()
+                    .filter(|o| {
+                        o.intact
+                            && !o.locked_in_parent
+                            && o.grabbed_by.is_none()
+                            && (o.data.role == ObjectRole::ProjectileAmmo
+                                || o.data.physics.detach_on_grab)
+                            && (o.world_rect().center() - center).length() <= 250.0
+                    })
+                    .count();
+                if special_ok && props_near >= 2 && dist_x < 420.0 && roll < 0.35 {
                     input.special = true;
+                } else if dist_x < 88.0 {
+                    if roll < 0.55 {
+                        input.light = true;
+                    } else {
+                        input.heavy = true;
+                    }
                 }
             }
             Department::Finance => {
-                if dist_x < 122.0 {
-                    if special_ok && roll < 0.30 {
+                // Hostile Takeover when standing by a table/image; otherwise the Audit smash.
+                let reach = me.body_rect().expand(50.0);
+                let container_near = me.held_prop.is_none()
+                    && objects.iter().any(|o| {
+                        o.intact
+                            && !o.dislodged
+                            && !o.locked_in_parent
+                            && o.data.is_destructible_container()
+                            && o.world_rect().intersects(reach)
+                    });
+                if special_ok && container_near && roll < 0.5 {
+                    input.special = true;
+                } else if dist_x < 122.0 {
+                    if special_ok && roll < 0.25 {
                         input.special = true; // Forensic Audit golden ledger smash
                     } else if roll < 0.68 {
                         input.heavy = true; // Q4 Audit Slam ground tremor
@@ -222,10 +257,12 @@ impl AiController {
                 }
             }
             Department::Sales => {
-                if dist_x < 94.0 {
-                    if special_ok && roll < 0.42 {
-                        input.special = true; // Close the Deal command grab!
-                    } else if roll < 0.74 {
+                // Quick Question from mid range, then fight a confused opponent.
+                if special_ok && opp.confused_frames == 0 && opp_open && dist_x < 360.0 && roll < 0.3
+                {
+                    input.special = true;
+                } else if dist_x < 94.0 {
+                    if roll < 0.6 {
                         input.light = true;
                     } else {
                         input.heavy = true;
@@ -233,16 +270,26 @@ impl AiController {
                 }
             }
             Department::HrLegal => {
-                if dist_x < 98.0 {
-                    if roll < 0.38 {
-                        input.light = true;
-                    } else if roll < 0.68 || !special_ok {
+                // Mandatory Training when close enough to punish the frozen opponent.
+                let watching = matches!(opp.status, FighterStatus::ComplianceTraining { .. });
+                if special_ok && opp_open && !watching && dist_x < 240.0 && roll < 0.3 {
+                    input.special = true;
+                } else if dist_x < 98.0 {
+                    if watching || roll >= 0.45 {
                         input.heavy = true;
-                    } else if roll < 0.86 {
-                        input.down = true;
-                        input.special = true; // Cease & Desist gavel slam
                     } else {
-                        input.special = true; // Policy Freeze counter stance
+                        input.light = true;
+                    }
+                }
+            }
+            Department::Corporate => {
+                if dist_x < 92.0 {
+                    if special_ok && opp_open && roll < 0.45 {
+                        input.special = true; // Restructuring command grab
+                    } else if roll < 0.75 {
+                        input.light = true;
+                    } else {
+                        input.heavy = true;
                     }
                 }
             }
