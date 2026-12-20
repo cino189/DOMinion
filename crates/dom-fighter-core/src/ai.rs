@@ -97,9 +97,16 @@ impl AiController {
 
         // If holding a ripped UI prop: swing chart bars as melee bats up close, or charge a Worms throw from range!
         if let Some(prop) = me.held_prop {
+            // The meter bounces off the top, so stop a little short of it; only now and then go
+            // for the perfect zone (the CPU's timing is exact, so it would otherwise always hit it).
+            let max_hold = if dist_x > 420.0 && rng.next_f32() < 0.2 {
+                MAX_THROW_CHARGE_FRAMES as f32
+            } else {
+                MAX_THROW_CHARGE_FRAMES as f32 - 4.0
+            };
             let target_hold = ((dist_x - 80.0) / 560.0 * MAX_THROW_CHARGE_FRAMES as f32)
                 .round()
-                .clamp(4.0, MAX_THROW_CHARGE_FRAMES as f32) as u8;
+                .clamp(4.0, max_hold) as u8;
             match prop.kind {
                 HeldPropKind::MeleeBar => {
                     if dist_x < 112.0 && dy.abs() < 85.0 {

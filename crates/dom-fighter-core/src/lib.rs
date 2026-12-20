@@ -359,6 +359,82 @@ mod tests {
     }
 
     #[test]
+    fn throw_meter_bounces_and_perfect_zone_throws_harder() {
+        use crate::fighter::{is_perfect_throw_power, throw_power_for_frames, MAX_THROW_CHARGE_FRAMES};
+        assert_eq!(throw_power_for_frames(0), 0.0);
+        assert_eq!(throw_power_for_frames(MAX_THROW_CHARGE_FRAMES), 1.0);
+        assert!(throw_power_for_frames(MAX_THROW_CHARGE_FRAMES + 10) < 0.8);
+        assert_eq!(throw_power_for_frames(MAX_THROW_CHARGE_FRAMES * 2), 0.0);
+
+        let new_state = || {
+            let mut state = MatchState::new(
+                sample_manifest(),
+                Department::Finance,
+                Department::Sales,
+                false,
+            );
+            state.phase = RoundPhase::Fighting;
+            state.fighters[0].pos = Vec2::new(320.0, 660.0);
+            state.fighters[1].pos = Vec2::new(1100.0, 660.0);
+            let grab = RawInput {
+                grab: true,
+                ..Default::default()
+            };
+            state.tick(grab, RawInput::default());
+            assert!(state.fighters[0].held_prop.is_some());
+            state.tick(RawInput::default(), RawInput::default());
+            state
+        };
+        let grab = RawInput {
+            grab: true,
+            ..Default::default()
+        };
+
+        // Holding through the top does not auto-throw: the meter comes back down.
+        let mut state = new_state();
+        let mut peak = 0.0f32;
+        for _ in 0..(MAX_THROW_CHARGE_FRAMES + 15) {
+            state.tick(grab, RawInput::default());
+            peak = peak.max(state.fighters[0].throw_charge_ratio().unwrap_or(0.0));
+        }
+        assert!(state.projectiles.is_empty(), "auto-threw at the top");
+        assert_eq!(peak, 1.0);
+        let now = state.fighters[0].throw_charge_ratio().expect("still charging");
+        assert!(now < 0.8, "meter did not come back down: {now}");
+
+        // Release when the meter first satisfies `stop`, return (speed, nominal damage).
+        let throw_when = |stop: &dyn Fn(f32) -> bool| {
+            let mut state = new_state();
+            for _ in 0..(MAX_THROW_CHARGE_FRAMES * 2) {
+                let p = state.fighters[0].throw_charge_ratio().unwrap_or(0.0);
+                let release = state.fighters[0].throw_charge_ratio().is_some() && stop(p);
+                state.tick(
+                    RawInput {
+                        grab: !release,
+                        ..Default::default()
+                    },
+                    RawInput::default(),
+                );
+                if !state.projectiles.is_empty() {
+                    break;
+                }
+            }
+            assert_eq!(state.projectiles.len(), 1);
+            (state.projectiles[0].vel.length(), state.projectiles[0].damage)
+        };
+        let (strong_speed, strong_dmg) = throw_when(&|p| (0.86..0.92).contains(&p));
+        let (perfect_speed, perfect_dmg) = throw_when(&is_perfect_throw_power);
+        assert!(
+            perfect_speed > strong_speed * 1.15,
+            "strong={strong_speed} perfect={perfect_speed}"
+        );
+        assert!(
+            perfect_dmg > strong_dmg * 1.25,
+            "strong={strong_dmg} perfect={perfect_dmg}"
+        );
+    }
+
+    #[test]
     fn stick_aims_charged_throw_and_roots_the_fighter() {
         let mut state = MatchState::new(
             sample_manifest(),
@@ -954,17 +1030,20 @@ mod tests {
         state.fighters[1].pos = Vec2::new(1230.0, 260.0);
         state.fighters[1].grounded = false;
         state.fighters[0].facing = Facing::Right;
-        // Hold Grab until the throw auto-releases at full Worms-style power
+        // Hold Grab until the meter is near the top, then release for a strong Worms-style throw
         for _ in 0..=crate::fighter::MAX_THROW_CHARGE_FRAMES + 2 {
             if !state.projectiles.is_empty() {
                 break;
             }
+            let charged = state.fighters[0]
+                .throw_charge_ratio()
+                .is_some_and(|p| p >= 0.9);
             // Keep P2 parked high above so it neither intercepts the throw nor flips P1's facing
             state.fighters[1].pos = Vec2::new(1230.0, 260.0);
             state.fighters[1].vel = Vec2::new(0.0, 0.0);
             state.tick(
                 RawInput {
-                    grab: true,
+                    grab: !charged,
                     ..Default::default()
                 },
                 RawInput::default(),
@@ -1132,7 +1211,14 @@ mod tests {
             ..Default::default()
         };
         for _ in 0..=crate::fighter::MAX_THROW_CHARGE_FRAMES + 1 {
-            state.tick(flat_aim, RawInput::default());
+            let charged = state.fighters[0]
+                .throw_charge_ratio()
+                .is_some_and(|p| p >= 0.9);
+            let input = RawInput {
+                grab: !charged,
+                ..flat_aim
+            };
+            state.tick(input, RawInput::default());
             if !state.projectiles.is_empty() {
                 break;
             }

@@ -2,8 +2,16 @@ use crate::ai::AiController;
 use crate::config::ObjectRole;
 use crate::fighter::{
     move_spec_for, prop_size_damage_factor, Department, Facing, FighterState, FighterStatus,
-    HeldProp, HeldPropKind, MoveKind, MoveSpec, MAX_THROW_CHARGE_FRAMES,
+    HeldProp, HeldPropKind, MoveKind, MoveSpec, MAX_THROW_CHARGE_FRAMES, is_perfect_throw_power,
+    throw_power_for_frames,
 };
+
+/// Impact speed (px/s) at which a thrown prop deals its nominal damage/knockback.
+const THROW_REFERENCE_SPEED: f32 = 700.0;
+/// Launch speed multiplier for a throw released in the perfect zone of the meter.
+const PERFECT_THROW_SPEED_MULT: f32 = 1.18;
+/// Flat damage multiplier for a throw released in the perfect zone of the meter.
+const PERFECT_THROW_DAMAGE_MULT: f32 = 1.3;
 use crate::input::{BufferedAction, InputBuffer, RawInput};
 use crate::manifest::{ArenaObject, StageManifest};
 use crate::math::{Hitbox, Rect, Vec2, XorShift32};
@@ -847,11 +855,11 @@ impl MatchState {
 
                     if !raw.grab {
                         self.launch_charged_prop_throw(slot, frames, aim);
-                    } else if frames >= MAX_THROW_CHARGE_FRAMES {
-                        self.launch_charged_prop_throw(slot, MAX_THROW_CHARGE_FRAMES, aim);
                     } else {
+                        // The meter bounces off the top instead of auto-throwing: keep cycling
+                        // until the button is released (the counter wraps once per up/down trip).
                         self.fighters[slot].status = FighterStatus::ChargingThrow {
-                            frames: frames.saturating_add(1),
+                            frames: (frames + 1) % (MAX_THROW_CHARGE_FRAMES * 2),
                             aim,
                         };
                     }
@@ -1258,7 +1266,8 @@ impl MatchState {
         let dir = self.fighters[slot].facing.sign();
         let pos = self.fighters[slot].pos;
         let dept = self.fighters[slot].department;
-        let power = (charge_frames as f32 / MAX_THROW_CHARGE_FRAMES as f32).clamp(0.0, 1.0);
+        let power = throw_power_for_frames(charge_frames);
+        let perfect = is_perfect_throw_power(power);
 
         let Some(held) = self.fighters[slot].held_prop.take() else {
             self.fighters[slot].status = FighterStatus::Idle;
@@ -1282,26 +1291,29 @@ impl MatchState {
                 )
             });
 
-        // Worms-style force scaling: hold longer for faster launch velocity, flatter long-range carry,
-        // and higher impact momentum; tap briefly for a short-range arc lob!
-        let force_dmg_mult = 0.72 + 0.58 * power;
-        let force_kb_mult = (0.68 + 0.62 * power) * (0.80 + 0.25 * held.size_factor);
+        // Worms-style force scaling: the charge sets the launch speed. Damage and knockback are
+        // settled on impact from the speed the prop actually hits with (see `thrown_prop_impact`),
+        // so `damage`/`knockback` here are the values at THROW_REFERENCE_SPEED. A throw released in
+        // the perfect zone at the top of the meter flies faster and gets a flat damage bonus.
+        let speed_mult = if perfect { PERFECT_THROW_SPEED_MULT } else { 1.0 };
+        let mass_mult = |m: f32| (m / 1.5).powf(0.3).clamp(0.8, 1.3);
 
         if let Some((base_dmg, base_kb, sprite_path, throw_spin, scaled_mass)) = prop_info {
             let visual_size = held.size;
-            let dmg = base_dmg * force_dmg_mult;
-            let kb = base_kb * force_kb_mult;
+            let perfect_mult = if perfect { PERFECT_THROW_DAMAGE_MULT } else { 1.0 };
+            let dmg = base_dmg * mass_mult(scaled_mass) * perfect_mult;
+            let kb = base_kb * (0.80 + 0.25 * held.size_factor) * mass_mult(scaled_mass);
 
             if held.kind == HeldPropKind::MeleeBar {
                 let long_side = visual_size.x.max(visual_size.y).clamp(36.0, 145.0);
                 let short_side = visual_size.x.min(visual_size.y).clamp(16.0, 48.0);
                 let spawn_pos = Vec2::new(pos.x + aim.x * 44.0, pos.y - 66.0 + aim.y * 44.0);
-                let speed = 350.0 + 730.0 * power;
+                let speed = (350.0 + 730.0 * power) * speed_mult;
                 let vel = aim * speed;
                 let rotation = spear_rotation(visual_size, vel, dir);
                 let size = Vec2::new(long_side, short_side);
                 let gravity_scale = 0.28;
-                let heavy_knockdown = power >= 0.45 || held.size_factor >= 1.35;
+                let heavy_knockdown = perfect || power >= 0.45 || held.size_factor >= 1.35;
 
                 self.physics.spawn_thrown_prop(
                     proj_uid,
@@ -1343,10 +1355,11 @@ impl MatchState {
                     0.0
                 };
                 let spawn_pos = Vec2::new(pos.x + aim.x * 42.0, pos.y - 62.0 + aim.y * 42.0);
-                let speed = 275.0 + 715.0 * power;
+                let speed = (275.0 + 715.0 * power) * speed_mult;
                 let vel = aim * speed;
                 let gravity_scale = 0.42;
-                let heavy_knockdown = power >= 0.90 || (held.size_factor >= 1.35 && power >= 0.55);
+                let heavy_knockdown =
+                    perfect || power >= 0.90 || (held.size_factor >= 1.35 && power >= 0.55);
 
                 self.physics.spawn_thrown_prop(
                     proj_uid,
@@ -1392,11 +1405,17 @@ impl MatchState {
             spawned_effect: true,
         };
         let pct = (power * 100.0).round() as u32;
-        let (label, col) = if power >= 0.92 {
+        let (label, col) = if perfect {
             if held.kind == HeldPropKind::MeleeBar {
-                ("MAX SPEAR! 100%".to_string(), [255, 145, 70, 255])
+                ("PERFECT SPEAR!!".to_string(), [255, 90, 220, 255])
             } else {
-                ("MAX YEET! 100%".to_string(), [255, 145, 70, 255])
+                ("PERFECT YEET!!".to_string(), [255, 90, 220, 255])
+            }
+        } else if power >= 0.92 {
+            if held.kind == HeldPropKind::MeleeBar {
+                (format!("BIG SPEAR {pct}%"), [255, 145, 70, 255])
+            } else {
+                (format!("BIG YEET {pct}%"), [255, 145, 70, 255])
             }
         } else if held.kind == HeldPropKind::MeleeBar {
             (format!("SPEAR {pct}%"), [120, 255, 190, 255])
@@ -1404,6 +1423,10 @@ impl MatchState {
             (format!("YEET {pct}%"), [255, 210, 90, 255])
         };
         self.spawn_callout(Vec2::new(pos.x, pos.y - 102.0), &label, col);
+        if perfect {
+            self.screen_shake = self.screen_shake.max(5.0);
+            self.spawn_sparks(Vec2::new(pos.x, pos.y - 80.0), ParticleKind::HitSpark, 10);
+        }
     }
 
     fn apply_fighter_kinematics(&mut self, slot: usize) {
@@ -2020,24 +2043,39 @@ impl MatchState {
             let attacker_slot = proj.owner_slot as usize;
             if let Some(hurt) = self.fighters[enemy_slot].hurtbox() {
                 if pr.intersects(hurt.rect) {
+                    let impact = thrown_prop_impact(
+                        &proj,
+                        visual_size,
+                        is_spear,
+                        heavy_knockdown,
+                        hurt.rect,
+                        self.fighters[enemy_slot].facing,
+                    );
                     let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
-                    let is_big_impact = proj.damage >= 52.0 || heavy_knockdown;
+                    let is_big_impact = impact.damage >= 52.0 || impact.knockdown;
                     let hb = Hitbox {
                         rect: pr,
-                        damage: proj.damage,
-                        chip_damage: (proj.damage * 0.16).max(3.0),
-                        hitstun_frames: if is_big_impact { 21 } else { 15 },
+                        damage: impact.damage,
+                        chip_damage: (impact.damage * 0.16).max(3.0),
+                        hitstun_frames: if is_big_impact { 21 } else { 15 }
+                            + if impact.zone == HitZone::Head { 6 } else { 0 },
                         blockstun_frames: if is_big_impact { 13 } else { 10 },
                         hitstop_frames: if is_big_impact { 8 } else { 5 },
-                        knockback: Vec2::new(
-                            dir * proj.knockback,
-                            if heavy_knockdown { -175.0 } else { -110.0 },
-                        ),
+                        knockback: Vec2::new(dir * impact.knockback, impact.lift),
                         is_heavy: is_big_impact,
                         unblockable_grab: false,
-                        knockdown: heavy_knockdown,
+                        knockdown: impact.knockdown,
                     };
                     self.apply_hit_to_fighter(attacker_slot, enemy_slot, hb);
+                    let landed = matches!(
+                        self.fighters[enemy_slot].status,
+                        FighterStatus::Hitstun { .. }
+                            | FighterStatus::Knockdown { .. }
+                            | FighterStatus::Ko
+                    );
+                    if landed {
+                        self.spawn_impact_callout(proj.pos, &impact);
+                    }
                     self.physics.remove_thrown_prop(proj.uid);
                     self.spawn_uv_shatter(
                         object_id,
@@ -2519,6 +2557,34 @@ impl MatchState {
         }
     }
 
+    /// Floating damage readout for a thrown-prop hit, naming what made it special.
+    fn spawn_impact_callout(&mut self, pos: Vec2, impact: &ThrownImpact) {
+        let mut tags: Vec<&str> = Vec::new();
+        match impact.zone {
+            HitZone::Head => tags.push("HEADSHOT!"),
+            HitZone::Legs if impact.knockdown => tags.push("TRIPPED!"),
+            _ => {}
+        }
+        if impact.pierce {
+            tags.push("PIERCE");
+        }
+        if impact.from_behind {
+            tags.push("BACKSTAB");
+        }
+        let dmg = impact.damage.round() as i32;
+        let text = if tags.is_empty() {
+            format!("-{dmg}")
+        } else {
+            format!("{} -{dmg}", tags.join(" "))
+        };
+        let col = if impact.zone == HitZone::Head || impact.damage >= 90.0 {
+            [255, 80, 80, 255]
+        } else {
+            [255, 225, 120, 255]
+        };
+        self.spawn_callout(Vec2::new(pos.x, pos.y - 30.0), &text, col);
+    }
+
     pub fn spawn_callout(&mut self, pos: Vec2, text: &str, color_rgba: [u8; 4]) {
         self.callouts.push(FloatingCallout {
             pos,
@@ -2529,6 +2595,100 @@ impl MatchState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HitZone {
+    Head,
+    Body,
+    Legs,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ThrownImpact {
+    damage: f32,
+    knockback: f32,
+    lift: f32,
+    knockdown: bool,
+    zone: HitZone,
+    pierce: bool,
+    from_behind: bool,
+}
+
+/// Settles a thrown prop's hit on a fighter from how it actually connects:
+/// - speed: the prop's speed at contact (a fast flat throw or a long fall hits harder than a
+///   lob at the top of its arc), relative to `THROW_REFERENCE_SPEED`;
+/// - shape: a chart bar flying point-first pierces; thin cards cut (more damage, less push),
+///   chunky square ones are blunt (less damage, more push); a tumbling spear is clumsy;
+/// - where it lands: head (top quarter of the hurtbox) hits much harder, legs softer but can
+///   trip, and anything hitting the defender's back gets a bonus.
+fn thrown_prop_impact(
+    proj: &Projectile,
+    visual_size: Vec2,
+    is_spear: bool,
+    heavy_knockdown: bool,
+    hurt: Rect,
+    defender_facing: Facing,
+) -> ThrownImpact {
+    let speed = proj.vel.length();
+    let speed = if speed.is_finite() { speed } else { 0.0 };
+    let ratio = speed / THROW_REFERENCE_SPEED;
+    let speed_dmg = ratio.powf(0.8).clamp(0.35, 1.8);
+    let speed_kb = ratio.powf(0.6).clamp(0.5, 1.5);
+
+    let long_side = visual_size.x.abs().max(visual_size.y.abs()).max(1.0);
+    let short_side = visual_size.x.abs().min(visual_size.y.abs()).max(1.0);
+    let aspect = long_side / short_side;
+    let pierce = is_spear && proj.bounces == 0;
+    let (shape_dmg, shape_kb) = if pierce {
+        (1.25, 0.9)
+    } else if is_spear {
+        (0.8, 1.0)
+    } else {
+        // 1.0..1.5 aspect: blunt brick; 2.5+: thin cutting card.
+        let t = ((aspect - 1.5) / 1.0).clamp(0.0, 1.0);
+        (0.92 + 0.20 * t, 1.2 - 0.3 * t)
+    };
+
+    let contact_y = proj.pos.y.clamp(hurt.top(), hurt.bottom());
+    let rel = (contact_y - hurt.top()) / hurt.h.max(1.0);
+    let zone = if rel < 0.24 {
+        HitZone::Head
+    } else if rel > 0.70 {
+        HitZone::Legs
+    } else {
+        HitZone::Body
+    };
+    let zone_dmg = match zone {
+        HitZone::Head => 1.4,
+        HitZone::Body => 1.0,
+        HitZone::Legs => 0.8,
+    };
+
+    let travel = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
+    let from_behind = proj.vel.x.abs() > 60.0 && travel == defender_facing.sign();
+    let back_dmg = if from_behind { 1.15 } else { 1.0 };
+
+    let damage = (proj.damage * speed_dmg * shape_dmg * zone_dmg * back_dmg).clamp(6.0, 220.0);
+    let knockback = proj.knockback * speed_kb * shape_kb;
+    let tripped = zone == HitZone::Legs && ratio >= 1.0;
+    let knockdown = heavy_knockdown || tripped || (zone == HitZone::Head && ratio >= 1.15);
+    let lift = match zone {
+        HitZone::Legs if tripped => -230.0,
+        HitZone::Legs => -70.0,
+        _ if knockdown => -175.0,
+        _ => -110.0,
+    };
+
+    ThrownImpact {
+        damage: if damage.is_finite() { damage } else { 6.0 },
+        knockback: if knockback.is_finite() { knockback } else { 0.0 },
+        lift,
+        knockdown,
+        zone,
+        pierce,
+        from_behind,
+    }
+}
+
 fn spear_rotation(visual_size: Vec2, vel: Vec2, dir: f32) -> f32 {
     let pitch = (vel.y / vel.x.abs().max(1.0)).atan();
     if visual_size.y > visual_size.x {
@@ -2536,5 +2696,94 @@ fn spear_rotation(visual_size: Vec2, vel: Vec2, dir: f32) -> f32 {
         dir * (FRAC_PI_2 + pitch)
     } else {
         dir * pitch
+    }
+}
+
+#[cfg(test)]
+mod thrown_impact_tests {
+    use super::*;
+
+    fn card(vel: Vec2, pos_y: f32) -> Projectile {
+        Projectile {
+            uid: 1,
+            owner_slot: 0,
+            pos: Vec2::new(500.0, pos_y),
+            vel,
+            size: Vec2::new(60.0, 40.0),
+            damage: 50.0,
+            knockback: 300.0,
+            rotation: 0.0,
+            spin_speed: 0.0,
+            ttl_frames: 100,
+            gravity_scale: 0.4,
+            bounces: 0,
+            bounce_cooldown: 0,
+            visual: ProjectileVisual::UiProp {
+                object_id: 1,
+                sprite_path: None,
+                visual_size: Vec2::new(60.0, 40.0),
+                is_spear: false,
+                heavy_knockdown: false,
+            },
+        }
+    }
+
+    // Hurtbox 100px tall: head is y in [400, 424), legs below 470.
+    const HURT: Rect = Rect::new(480.0, 400.0, 40.0, 100.0);
+    const SQUARE: Vec2 = Vec2::new(60.0, 55.0);
+
+    fn hit(p: &Projectile, size: Vec2, spear: bool, facing: Facing) -> ThrownImpact {
+        thrown_prop_impact(p, size, spear, false, HURT, facing)
+    }
+
+    #[test]
+    fn faster_impacts_hit_harder() {
+        let slow = hit(&card(Vec2::new(300.0, 0.0), 450.0), SQUARE, false, Facing::Left);
+        let fast = hit(&card(Vec2::new(950.0, 0.0), 450.0), SQUARE, false, Facing::Left);
+        assert!(fast.damage > slow.damage * 2.0, "{} vs {}", fast.damage, slow.damage);
+        assert!(fast.knockback > slow.knockback);
+        // A lob that is falling fast counts its vertical speed too.
+        let falling = hit(&card(Vec2::new(150.0, 800.0), 450.0), SQUARE, false, Facing::Left);
+        assert!(falling.damage > slow.damage * 1.5);
+    }
+
+    #[test]
+    fn hit_location_matters() {
+        let v = Vec2::new(700.0, 0.0);
+        let head = hit(&card(v, 405.0), SQUARE, false, Facing::Left);
+        let body = hit(&card(v, 450.0), SQUARE, false, Facing::Left);
+        let legs = hit(&card(v, 490.0), SQUARE, false, Facing::Left);
+        assert_eq!(head.zone, HitZone::Head);
+        assert_eq!(body.zone, HitZone::Body);
+        assert_eq!(legs.zone, HitZone::Legs);
+        assert!(head.damage > body.damage * 1.3 && body.damage > legs.damage);
+        assert!(legs.knockdown, "a full-speed shot to the legs trips");
+        // Moving right into a fighter facing right = hitting their back.
+        let back = hit(&card(v, 450.0), SQUARE, false, Facing::Right);
+        assert!(back.from_behind && back.damage > body.damage);
+    }
+
+    #[test]
+    fn shape_changes_damage_and_push() {
+        let v = Vec2::new(700.0, 0.0);
+        let brick = hit(&card(v, 450.0), SQUARE, false, Facing::Left);
+        let blade = hit(&card(v, 450.0), Vec2::new(150.0, 30.0), false, Facing::Left);
+        assert!(blade.damage > brick.damage, "thin cards cut deeper");
+        assert!(brick.knockback > blade.knockback, "blunt props push further");
+
+        let mut spear = card(v, 450.0);
+        let bar = Vec2::new(20.0, 110.0);
+        let point_first = hit(&spear, bar, true, Facing::Left);
+        spear.bounces = 1;
+        let tumbling = hit(&spear, bar, true, Facing::Left);
+        assert!(point_first.pierce && !tumbling.pierce);
+        assert!(point_first.damage > tumbling.damage * 1.4);
+    }
+
+    #[test]
+    fn impact_is_finite_for_bad_velocity() {
+        let p = card(Vec2::new(f32::NAN, f32::INFINITY), 450.0);
+        let i = hit(&p, SQUARE, false, Facing::Left);
+        assert!(i.damage.is_finite() && i.knockback.is_finite());
     }
 }

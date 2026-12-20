@@ -1,7 +1,29 @@
 use crate::math::{Hitbox, Hurtbox, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
+/// Frames for the throw power meter to travel from empty to full. Holding past the top makes it
+/// bounce back down (and up again), so the release timing matters.
 pub const MAX_THROW_CHARGE_FRAMES: u16 = 45;
+/// Power at or above this (the top ~4% of the meter) is a "perfect" throw: faster, harder hitting
+/// and always a knockdown. With the bouncing meter that is a 5-frame (~83 ms) window per peak.
+pub const PERFECT_THROW_POWER: f32 = 0.955;
+
+/// Throw power `[0, 1]` for a charge counter: a triangle wave that rises for
+/// `MAX_THROW_CHARGE_FRAMES`, then falls back, and repeats.
+pub fn throw_power_for_frames(frames: u16) -> f32 {
+    let period = MAX_THROW_CHARGE_FRAMES * 2;
+    let phase = frames % period;
+    let level = if phase <= MAX_THROW_CHARGE_FRAMES {
+        phase
+    } else {
+        period - phase
+    };
+    level as f32 / MAX_THROW_CHARGE_FRAMES as f32
+}
+
+pub fn is_perfect_throw_power(power: f32) -> bool {
+    power >= PERFECT_THROW_POWER
+}
 /// Neutral throw direction (facing right): about 20 degrees above horizontal.
 pub const DEFAULT_THROW_AIM: Vec2 = Vec2::new(0.94, -0.342);
 
@@ -551,9 +573,7 @@ impl FighterState {
 
     pub fn throw_charge_ratio(&self) -> Option<f32> {
         match self.status {
-            FighterStatus::ChargingThrow { frames, .. } => {
-                Some((frames as f32 / MAX_THROW_CHARGE_FRAMES as f32).clamp(0.0, 1.0))
-            }
+            FighterStatus::ChargingThrow { frames, .. } => Some(throw_power_for_frames(frames)),
             _ => None,
         }
     }

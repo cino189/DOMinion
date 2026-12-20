@@ -1,6 +1,7 @@
 use crate::fighter_sprites::FighterSprites;
 use dom_fighter_core::fighter::{
     Department, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
+    PERFECT_THROW_POWER, is_perfect_throw_power,
 };
 use dom_fighter_core::math::{Rect as CoreRect, Vec2 as CoreVec2};
 use dom_fighter_core::sim::{
@@ -762,15 +763,41 @@ fn draw_fighter(
             Stroke::new(1.2, Color32::WHITE),
             StrokeKind::Outside,
         );
-        // Green -> yellow -> red as the throw gets stronger
+        // Green -> yellow -> red as the throw gets stronger; magenta flash in the perfect zone.
+        let perfect = is_perfect_throw_power(power);
         let r = (power * 2.0).min(1.0);
         let g = (2.0 - power * 2.0).min(1.0);
-        let fill_col = Color32::from_rgb((70.0 + 185.0 * r) as u8, (70.0 + 170.0 * g) as u8, 60);
+        let fill_col = if perfect {
+            if (f.anim_tick / 3).is_multiple_of(2) {
+                Color32::from_rgb(255, 90, 220)
+            } else {
+                Color32::WHITE
+            }
+        } else {
+            Color32::from_rgb((70.0 + 185.0 * r) as u8, (70.0 + 170.0 * g) as u8, 60)
+        };
         painter.rect_filled(
             Rect::from_min_size(bar.min, Vec2::new(bar_w * power, bar_h)),
             CornerRadius::same(2),
             fill_col,
         );
+        // The perfect zone: a thin slot at the right end of the meter.
+        let zone_x = bar.min.x + bar_w * PERFECT_THROW_POWER;
+        let zone = Rect::from_min_max(Pos2::new(zone_x, bar.min.y), bar.max);
+        painter.rect_stroke(
+            zone.expand(1.5 * s),
+            CornerRadius::same(1),
+            Stroke::new(1.4 * s, Color32::from_rgb(255, 90, 220)),
+            StrokeKind::Outside,
+        );
+        if perfect {
+            painter.rect_stroke(
+                bar.expand(3.0 * s),
+                CornerRadius::same(3),
+                Stroke::new(1.6 * s, Color32::from_rgb(255, 90, 220)),
+                StrokeKind::Outside,
+            );
+        }
         // Aim arrow from the chest along the throw direction; it grows with the charge.
         if let Some(aim) = f.throw_aim() {
             let aim = Vec2::new(aim.x, aim.y);

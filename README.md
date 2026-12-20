@@ -64,7 +64,13 @@ cargo run -- capture \
 
 ### Combat Rules
 - **Specials are close-range only.** No department has a projectile special any more. After a special is used it goes on cooldown: 3.5 s for HR/Legal, 4 s for Finance and 4.5 s for Engineering and Sales. The gauge under each health bar shows when it is ready again.
-- **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, and the throw fires on its own at full charge. While charging, the fighter stands still and the movement keys, d-pad or left stick aim the throw instead (keyboard and d-pad aim in 8 directions; the stick aims at any angle). The arrow from the fighter's chest shows the aim, and it keeps its last direction when you let go of the stick. With no direction held, the throw goes forward on a slight upward arc. A quick tap is a short lob.
+- **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, then bounces back down and up again for as long as you hold, so you have to time the release. While charging, the fighter stands still and the movement keys, d-pad or left stick aim the throw instead (keyboard and d-pad aim in 8 directions; the stick aims at any angle). The arrow from the fighter's chest shows the aim, and it keeps its last direction when you let go of the stick. With no direction held, the throw goes forward on a slight upward arc. A quick tap is a short lob.
+- **Perfect throws.** The thin magenta slot at the top of the meter is the perfect zone, about 1/12 s each time the meter peaks. The meter flashes while it is inside it. Releasing there throws about 18% faster, adds 30% damage and always knocks the opponent down.
+- **How a thrown prop hits.** Damage and knockback are settled at impact, not at release:
+  - **Speed:** the faster the prop is moving when it connects, the harder it hits. A fast flat throw beats a lob at the top of its arc, and a lob dropping from high up picks speed back up.
+  - **Shape:** a chart bar flying point-first pierces for extra damage, but loses that once it has bounced. Thin cards cut a little deeper; chunky, square props do a little less damage but push further.
+  - **Where it lands:** a head hit (top quarter of the body) does 40% more damage and stuns longer; a leg hit does less, but a full-speed one trips the opponent. Hitting someone in the back adds 15%.
+  - The damage dealt floats up from the hit, tagged with `HEADSHOT!`, `TRIPPED!`, `PIERCE` or `BACKSTAB` when they apply.
 - **Size matters.** Bigger DOM elements hit harder and knock opponents further: a small icon does about half the damage of a button, and a large card about twice as much. This applies to thrown props, bars swung as bats, and loose debris.
 
 ### Fighter Sprites
