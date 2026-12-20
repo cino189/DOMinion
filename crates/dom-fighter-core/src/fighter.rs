@@ -48,6 +48,7 @@ pub enum Department {
     Sales,
     HrLegal,
     Corporate,
+    Marketing,
 }
 
 /// How long Sales' "Quick Question" keeps the opponent's directions inverted (4 s).
@@ -60,14 +61,17 @@ pub const MAX_CARRY_FRAMES: u16 = 150;
 /// Corporate ignores Special presses for this long after the grab so a mashed press doesn't
 /// throw the opponent straight away.
 pub const CARRY_MIN_FRAMES: u16 = 10;
+/// How long Marketing's "Limited Time Offer" pop-up ads stay up unless closed (3 s).
+pub const AD_POPUP_FRAMES: u16 = 180;
 
 impl Department {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Engineering,
         Self::Finance,
         Self::Sales,
         Self::HrLegal,
         Self::Corporate,
+        Self::Marketing,
     ];
 
     pub fn display_name(self) -> &'static str {
@@ -77,6 +81,7 @@ impl Department {
             Self::Sales => "SALES",
             Self::HrLegal => "HR / LEGAL",
             Self::Corporate => "CORPORATE",
+            Self::Marketing => "MARKETING",
         }
     }
 
@@ -87,6 +92,7 @@ impl Department {
             Self::Sales => "Trickster / Quick Question",
             Self::HrLegal => "Control / Mandatory Training",
             Self::Corporate => "Grappler / Restructuring",
+            Self::Marketing => "Zoner / Limited Time Offer",
         }
     }
 
@@ -98,6 +104,7 @@ impl Department {
             Self::Sales => 540,       // 9s (the confusion itself lasts 4s)
             Self::HrLegal => 600,     // 10s (the training itself lasts 2.5s)
             Self::Corporate => 330,   // 5.5s
+            Self::Marketing => 480,   // 8s (the pop-ups themselves last 3s)
         }
     }
 
@@ -108,6 +115,7 @@ impl Department {
             Self::Sales => "sales",
             Self::HrLegal => "hr_legal",
             Self::Corporate => "corporate",
+            Self::Marketing => "marketing",
         }
     }
 
@@ -118,6 +126,7 @@ impl Department {
             "sales" | "growth" | "bizdev" => Some(Self::Sales),
             "hr" | "legal" | "hr_legal" | "hr-legal" | "hr/legal" => Some(Self::HrLegal),
             "corporate" | "corp" | "exec" | "executive" | "management" => Some(Self::Corporate),
+            "marketing" | "mkt" | "brand" | "pr" | "comms" => Some(Self::Marketing),
             _ => None,
         }
     }
@@ -168,6 +177,15 @@ impl Department {
                 width: 56.0,
                 height: 102.0,
                 damage_taken_meter_mult: 1.0,
+            },
+            Self::Marketing => FighterStats {
+                max_hp: 990.0,
+                walk_speed: 300.0,
+                dash_speed: 530.0,
+                jump_speed: 970.0,
+                width: 50.0,
+                height: 96.0,
+                damage_taken_meter_mult: 1.15,
             },
         }
     }
@@ -339,6 +357,7 @@ pub fn move_spec_for(dept: Department, kind: MoveKind) -> MoveSpec {
         (Department::Engineering, MoveKind::Special) => effect_only_spec(kind, 12, 16),
         (Department::Sales, MoveKind::Special) => effect_only_spec(kind, 14, 18),
         (Department::HrLegal, MoveKind::Special) => effect_only_spec(kind, 16, 20),
+        (Department::Marketing, MoveKind::Special) => effect_only_spec(kind, 12, 18),
         (Department::Finance, MoveKind::Special) => {
             // Forensic Audit: the fallback when no container is in reach for Hostile Takeover.
             MoveSpec {
@@ -708,6 +727,31 @@ impl FighterState {
             }
         }
         None
+    }
+
+    /// Where this fighter's strike reaches while it is active, even after it has already hit the
+    /// opponent, and whether it is a heavy hit. Used for things that any swing can break, such as
+    /// Marketing's pop-up ads. Grabs and throws don't count.
+    pub fn attack_reach(&self) -> Option<(Rect, bool)> {
+        let FighterStatus::Attack { spec, frame, .. } = self.status else {
+            return None;
+        };
+        if spec.box_w <= 0.0
+            || spec.box_h <= 0.0
+            || spec.unblockable_grab
+            || spec.kind == MoveKind::PropGrabThrow
+            || frame < spec.startup_frames
+            || frame >= spec.startup_frames + spec.active_frames
+        {
+            return None;
+        }
+        let x = if self.facing.sign() > 0.0 {
+            self.pos.x + spec.forward_offset
+        } else {
+            self.pos.x - spec.forward_offset - spec.box_w
+        };
+        let heavy = spec.is_heavy || matches!(spec.kind, MoveKind::Heavy | MoveKind::BatHeavy);
+        Some((Rect::new(x, self.pos.y + spec.vertical_offset, spec.box_w, spec.box_h), heavy))
     }
 
     pub fn pose(&self, holding_back: bool) -> Pose {

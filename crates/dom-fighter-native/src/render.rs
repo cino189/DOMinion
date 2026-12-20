@@ -5,7 +5,8 @@ use dom_fighter_core::fighter::{
 };
 use dom_fighter_core::math::{Rect as CoreRect, Vec2 as CoreVec2};
 use dom_fighter_core::sim::{
-    DomFragment, MatchState, ParticleKind, Projectile, ProjectileVisual, RoundPhase, FIXED_HZ,
+    is_ad_debris_id, AdPopup, DomFragment, MatchState, ParticleKind, Projectile,
+    ProjectileVisual, RoundPhase, FIXED_HZ,
 };
 use dom_fighter_core::ObjectRole;
 use egui::{
@@ -313,14 +314,12 @@ pub fn draw_match(
                 rim,
             );
         } else {
-            draw_rotated_solid_quad(
-                painter,
-                center,
-                draw_size,
-                obj.rotation,
-                Color32::from_rgba_unmultiplied(55, 180, 150, 230),
-                rim,
-            );
+            let fill = if is_ad_debris_id(obj.data.id) {
+                AD_DEBRIS_FILL
+            } else {
+                Color32::from_rgba_unmultiplied(55, 180, 150, 230)
+            };
+            draw_rotated_solid_quad(painter, center, draw_size, obj.rotation, fill, rim);
         }
     }
 
@@ -340,6 +339,11 @@ pub fn draw_match(
     // 5b. UV-Sliced Shattered DOM Sprite Fragments (rotating, bouncing sub-quads)
     for frag in &state.fragments {
         draw_dom_fragment(painter, &tf, frag, textures);
+    }
+
+    // 5c. Marketing pop-up ads, drawn over everything on the stage.
+    for popup in &state.ad_popups {
+        draw_ad_popup(painter, &tf, popup, state.tick_count);
     }
 
     // 6. Particles & Callouts
@@ -391,6 +395,141 @@ pub fn draw_match(
     draw_arcade_hud(painter, stage_rect, state, tf.scale, debug_hitboxes);
 }
 
+/// Pieces of a shattered Marketing pop-up: white-pink ad card stock.
+const AD_DEBRIS_FILL: Color32 = Color32::from_rgb(255, 232, 244);
+
+/// Ad copy and header colour for each pop-up variant.
+fn ad_popup_style(variant: u8) -> (&'static str, &'static str, &'static str, Color32) {
+    match variant % 4 {
+        0 => ("LIMITED TIME OFFER!", "50% OFF SYNERGY", "BUY NOW", Color32::from_rgb(235, 60, 120)),
+        1 => ("SUBSCRIBE NOW", "Join 10,000+ thought leaders", "SUBSCRIBE", Color32::from_rgb(70, 120, 235)),
+        2 => ("CONGRATULATIONS!", "You won a free webinar", "CLAIM", Color32::from_rgb(245, 160, 30)),
+        _ => ("DON'T MISS OUT", "Only 3 seats left!", "REGISTER", Color32::from_rgb(140, 70, 220)),
+    }
+}
+
+/// A translucent browser-style ad pop-up with a header, copy, a call-to-action button, the [X]
+/// close box (its hit area matches `AdPopup::close_rect`) and a bar showing how long it stays up.
+fn draw_ad_popup(painter: &Painter, tf: &StageTransform, p: &AdPopup, tick: u64) {
+    let s = tf.scale;
+    let shake = if p.shake > 0 {
+        let k = if tick.is_multiple_of(2) { 1.0 } else { -1.0 };
+        Vec2::new(k * p.shake as f32 * 0.6 * s, 0.0)
+    } else {
+        Vec2::ZERO
+    };
+    let r = tf.rect(p.rect()).translate(shake);
+    // Pop in over 6 frames, fade out over the last 24.
+    let age = p.max_ttl.saturating_sub(p.ttl);
+    let fade = (age as f32 / 6.0).min(p.ttl as f32 / 24.0).clamp(0.0, 1.0);
+    let a = |v: f32| (v * fade).round().clamp(0.0, 255.0) as u8;
+    let (title, copy, cta, header_col) = ad_popup_style(p.variant);
+    let rgba = |c: Color32, al: f32| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a(al));
+
+    let grow = 0.85 + 0.15 * (age as f32 / 6.0).min(1.0);
+    let r = Rect::from_center_size(r.center(), r.size() * grow);
+
+    // Drop shadow, window body, header strip.
+    painter.rect_filled(
+        r.translate(Vec2::splat(5.0 * s)),
+        CornerRadius::same(8),
+        Color32::from_rgba_unmultiplied(0, 0, 0, a(70.0)),
+    );
+    painter.rect(
+        r,
+        CornerRadius::same(8),
+        Color32::from_rgba_unmultiplied(252, 250, 255, a(205.0)),
+        Stroke::new((2.0 * s).max(1.2), rgba(header_col, 235.0)),
+        StrokeKind::Inside,
+    );
+    let header_h = (30.0 * s).max(14.0);
+    let header = Rect::from_min_size(r.min, Vec2::new(r.width(), header_h));
+    painter.rect_filled(header, CornerRadius::same(8), rgba(header_col, 225.0));
+
+    let title_font = FontId::new((15.0 * s).clamp(9.0, 24.0), FontFamily::Proportional);
+    painter.text(
+        Pos2::new(header.left() + 10.0 * s, header.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        title_font,
+        Color32::from_rgba_unmultiplied(255, 255, 255, a(255.0)),
+    );
+
+    // [X] close button, matching the sim's close_rect.
+    let close = tf.rect(p.close_rect()).translate(shake);
+    let close = Rect::from_center_size(
+        r.center() + (close.center() - tf.rect(p.rect()).translate(shake).center()) * grow,
+        close.size() * grow,
+    );
+    painter.rect(
+        close,
+        CornerRadius::same(4),
+        Color32::from_rgba_unmultiplied(255, 255, 255, a(235.0)),
+        Stroke::new(1.2, Color32::from_rgba_unmultiplied(40, 40, 50, a(220.0))),
+        StrokeKind::Inside,
+    );
+    let pad = close.width() * 0.28;
+    let x_stroke = Stroke::new((2.2 * s).max(1.3), Color32::from_rgba_unmultiplied(40, 40, 50, a(255.0)));
+    painter.line_segment(
+        [close.min + Vec2::splat(pad), close.max - Vec2::splat(pad)],
+        x_stroke,
+    );
+    painter.line_segment(
+        [
+            Pos2::new(close.right() - pad, close.top() + pad),
+            Pos2::new(close.left() + pad, close.bottom() - pad),
+        ],
+        x_stroke,
+    );
+
+    // Copy and call-to-action.
+    let body_top = header.bottom();
+    let copy_font = FontId::new((14.0 * s).clamp(8.0, 22.0), FontFamily::Proportional);
+    painter.text(
+        Pos2::new(r.center().x, body_top + (r.bottom() - body_top) * 0.30),
+        Align2::CENTER_CENTER,
+        copy,
+        copy_font,
+        Color32::from_rgba_unmultiplied(35, 35, 50, a(255.0)),
+    );
+    let btn = Rect::from_center_size(
+        Pos2::new(r.center().x, body_top + (r.bottom() - body_top) * 0.66),
+        Vec2::new(r.width() * 0.46, (26.0 * s).max(12.0)),
+    );
+    let pulse = 0.85 + 0.15 * ((tick as f32) * 0.25).sin();
+    painter.rect_filled(btn, CornerRadius::same(5), rgba(header_col, 240.0 * pulse));
+    painter.text(
+        btn.center(),
+        Align2::CENTER_CENTER,
+        cta,
+        FontId::new((13.0 * s).clamp(8.0, 20.0), FontFamily::Monospace),
+        Color32::from_rgba_unmultiplied(255, 255, 255, a(255.0)),
+    );
+
+    // Time left before the ad goes away by itself.
+    let pct = p.ttl as f32 / p.max_ttl.max(1) as f32;
+    let bar = Rect::from_min_size(
+        Pos2::new(r.left() + 6.0 * s, r.bottom() - 7.0 * s),
+        Vec2::new((r.width() - 12.0 * s) * pct, (3.0 * s).max(2.0)),
+    );
+    painter.rect_filled(bar, CornerRadius::same(1), rgba(header_col, 200.0));
+
+    // Cracks once it has taken a hit.
+    if p.hp < 2 {
+        let crack = Stroke::new((1.6 * s).max(1.0), Color32::from_rgba_unmultiplied(60, 60, 70, a(200.0)));
+        let c = r.center();
+        let pts = [
+            c + Vec2::new(-r.width() * 0.32, -r.height() * 0.05),
+            c + Vec2::new(-r.width() * 0.08, r.height() * 0.08),
+            c + Vec2::new(r.width() * 0.05, -r.height() * 0.12),
+            c + Vec2::new(r.width() * 0.30, r.height() * 0.10),
+        ];
+        for w in pts.windows(2) {
+            painter.line_segment([w[0], w[1]], crack);
+        }
+    }
+}
+
 fn department_palette(dept: Department) -> (Color32, Color32, Color32) {
     match dept {
         // (primary outfit, accent/tie/visor, aura)
@@ -418,6 +557,11 @@ fn department_palette(dept: Department) -> (Color32, Color32, Color32) {
             Color32::from_rgb(30, 31, 38),
             Color32::from_rgb(230, 190, 90),
             Color32::from_rgb(255, 215, 120),
+        ),
+        Department::Marketing => (
+            Color32::from_rgb(215, 70, 45),
+            Color32::from_rgb(245, 245, 245),
+            Color32::from_rgb(255, 95, 160),
         ),
     }
 }
@@ -597,6 +741,14 @@ fn draw_fighter(
                     Vec2::new(head_r * 1.9, 6.0 * s),
                 );
                 painter.rect_filled(hair, CornerRadius::same(3), Color32::from_rgb(185, 190, 200));
+            }
+            Department::Marketing => {
+                // Swept-up brown quiff
+                let quiff = Rect::from_center_size(
+                    Pos2::new(head_center.x + dir * 3.0 * s, head_center.y - head_r * 0.85),
+                    Vec2::new(head_r * 1.7, 8.0 * s),
+                );
+                painter.rect_filled(quiff, CornerRadius::same(4), Color32::from_rgb(95, 60, 40));
             }
         }
 
@@ -1002,7 +1154,11 @@ fn draw_held_prop(
                     center,
                     Vec2::new(w, h),
                     angle,
-                    accent_col,
+                    if is_ad_debris_id(prop.object_id) {
+                        AD_DEBRIS_FILL
+                    } else {
+                        accent_col
+                    },
                     Some(Color32::WHITE),
                 );
             }
@@ -1064,7 +1220,11 @@ fn draw_projectile(
                     center,
                     draw_size,
                     proj.rotation,
-                    Color32::from_rgb(90, 210, 180),
+                    if is_ad_debris_id(*object_id) {
+                        AD_DEBRIS_FILL
+                    } else {
+                        Color32::from_rgb(90, 210, 180)
+                    },
                     Some(Color32::WHITE),
                 );
             }

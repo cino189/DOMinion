@@ -3,7 +3,7 @@ use crate::config::ObjectRole;
 use crate::fighter::{
     move_spec_for, prop_size_damage_factor, Department, Facing, FighterState, FighterStatus,
     HeldProp, HeldPropKind, MoveKind, MoveSpec, CARRY_MIN_FRAMES, COMPLIANCE_TRAINING_FRAMES,
-    MAX_CARRY_FRAMES, MAX_THROW_CHARGE_FRAMES, SALES_CONFUSION_FRAMES, is_perfect_throw_power,
+    AD_POPUP_FRAMES, MAX_CARRY_FRAMES, MAX_THROW_CHARGE_FRAMES, SALES_CONFUSION_FRAMES, is_perfect_throw_power,
     throw_power_for_frames,
 };
 
@@ -20,8 +20,25 @@ const DEPLOY_MAX_PROPS: usize = 6;
 const DEPLOY_DAMAGE_MULT: f32 = 0.65;
 /// Finance's "Hostile Takeover" shrinks a lifted container to fit within this size.
 const CONTAINER_MAX_HELD_SIZE: Vec2 = Vec2::new(200.0, 140.0);
+/// Marketing's "Limited Time Offer" puts up this many pop-up ads.
+const AD_POPUP_COUNT: usize = 3;
+/// Light hits a pop-up takes before it shatters (a heavy hit counts double; its [X] closes it).
+const AD_POPUP_HP: u8 = 2;
+/// Side of the square [X] close button in a pop-up's top-right corner.
+const AD_POPUP_CLOSE_SIZE: f32 = 26.0;
+/// Pieces a shattered pop-up breaks into (loose, throwable props).
+const AD_DEBRIS_PIECES: usize = 3;
+/// Object ids from here up are pop-up debris created during the round (not from the manifest).
+pub const AD_DEBRIS_ID_BASE: u32 = 0xAD00_0000;
+/// `mapping_id` of the loose props a shattered pop-up leaves behind.
+pub const AD_DEBRIS_MAPPING_ID: &str = "marketing_ad_debris";
+
+/// Whether `object_id` is a piece of a shattered Marketing pop-up rather than a page element.
+pub fn is_ad_debris_id(object_id: u32) -> bool {
+    object_id >= AD_DEBRIS_ID_BASE
+}
 use crate::input::{BufferedAction, InputBuffer, RawInput};
-use crate::manifest::{ArenaObject, StageManifest};
+use crate::manifest::{ArenaObject, ObjectInteractions, ObjectPhysics, StageManifest};
 use crate::math::{Hitbox, Rect, Vec2, XorShift32};
 use crate::physics::{DomPhysicsWorld, PhysicsStepEvents, ThrownImpactTarget};
 use serde::{Deserialize, Serialize};
@@ -210,6 +227,51 @@ pub struct Particle {
     pub color_rgba: [u8; 4],
 }
 
+/// A "LIMITED TIME OFFER!" pop-up ad from Marketing's special, drawn over the opponent's side
+/// of the arena. It goes away on its own after `ttl` frames, or the opponent clears it early by
+/// hitting it (it shatters into throwable debris) or hitting its [X] corner.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdPopup {
+    pub owner: u8,
+    /// Center of the pop-up.
+    pub pos: Vec2,
+    pub size: Vec2,
+    /// Offset from the target's feet when the pop-up is stuck over the target fighter.
+    pub follow: Option<Vec2>,
+    pub target: u8,
+    pub ttl: u16,
+    pub max_ttl: u16,
+    pub hp: u8,
+    /// Which ad copy/colour scheme to draw.
+    pub variant: u8,
+    /// Frames each slot must wait before it can hit this pop-up again (one hit per swing).
+    pub hit_lock: [u8; 2],
+    /// Shake frames after a hit that didn't break it.
+    pub shake: u8,
+}
+
+impl AdPopup {
+    pub fn rect(&self) -> Rect {
+        Rect::new(
+            self.pos.x - self.size.x * 0.5,
+            self.pos.y - self.size.y * 0.5,
+            self.size.x,
+            self.size.y,
+        )
+    }
+
+    /// The [X] close button in the top-right corner.
+    pub fn close_rect(&self) -> Rect {
+        let r = self.rect();
+        Rect::new(
+            r.right() - AD_POPUP_CLOSE_SIZE - 4.0,
+            r.y + 4.0,
+            AD_POPUP_CLOSE_SIZE,
+            AD_POPUP_CLOSE_SIZE,
+        )
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FloatingCallout {
     pub pos: Vec2,
@@ -258,6 +320,8 @@ pub struct MatchState {
     pub fragments: Vec<DomFragment>,
     pub particles: Vec<Particle>,
     pub callouts: Vec<FloatingCallout>,
+    pub ad_popups: Vec<AdPopup>,
+    next_ad_debris_id: u32,
     pub physics: DomPhysicsWorld,
     next_physics_uid: u64,
     pub round_number: u8,
@@ -311,6 +375,8 @@ impl MatchState {
             fragments: Vec::new(),
             particles: Vec::new(),
             callouts: Vec::new(),
+            ad_popups: Vec::new(),
+            next_ad_debris_id: AD_DEBRIS_ID_BASE,
             physics,
             next_physics_uid: 1,
             round_number: 1,
@@ -357,6 +423,10 @@ impl MatchState {
         for buf in &mut self.buffers {
             buf.clear();
         }
+        // Pop-up debris only lives for the round it was made in.
+        self.objects.retain(|o| !is_ad_debris_id(o.data.id));
+        self.next_ad_debris_id = AD_DEBRIS_ID_BASE;
+        self.ad_popups.clear();
         for obj in &mut self.objects {
             obj.reset();
         }
@@ -382,6 +452,7 @@ impl MatchState {
                     &self.fighters[1],
                     &self.fighters[0],
                     &self.objects,
+                    &self.ad_popups,
                     &mut self.rng,
                 )
             } else {
@@ -493,6 +564,9 @@ impl MatchState {
 
         // Resolve melee attacks & command grabs (plus swatting loose Box2D DOM props!)
         self.resolve_melee_hits();
+
+        // Marketing pop-ups: follow their target, age, and break when hit.
+        self.step_ad_popups();
 
         // Step Box2D rigid-body world and resolve projectiles
         let phys_events = self.step_box2d_world(true);
@@ -1083,7 +1157,10 @@ impl MatchState {
             // Restructuring: lunge into the command grab.
             Department::Corporate => self.fighters[slot].vel.x = dir * 380.0,
             // Effect-only specials: the wind-up plays, the effect fires when it becomes active.
-            Department::Engineering | Department::Sales | Department::HrLegal => {}
+            Department::Engineering
+            | Department::Sales
+            | Department::HrLegal
+            | Department::Marketing => {}
         }
         self.fighters[slot].status = FighterStatus::Attack {
             spec: move_spec_for(dept, MoveKind::Special),
@@ -1141,6 +1218,14 @@ impl MatchState {
                     self.spawn_callout(opp_head, "COMPLIANCE VIDEO", [200, 150, 255, 255]);
                 }
             }
+            (Department::Marketing, MoveKind::Special) => {
+                // Limited Time Offer: pop-up ads all over the opponent's side of the arena.
+                self.spawn_callout(head, "LIMITED TIME OFFER!", [255, 95, 160, 255]);
+                if opp_targetable {
+                    self.spawn_ad_popups(slot, opp);
+                    self.spawn_callout(opp_head, "SUBSCRIBE NOW!", [255, 150, 200, 255]);
+                }
+            }
             (Department::Finance, MoveKind::Special) => {
                 // Forensic Audit: melee golden ledger smash that shakes loose nearby UI widgets!
                 self.screen_shake = self.screen_shake.max(8.0);
@@ -1161,6 +1246,193 @@ impl MatchState {
             }
             _ => {}
         }
+    }
+
+    /// Marketing (`owner`) puts up pop-up ads over `target`: one stuck over the target fighter,
+    /// the rest scattered around them on their side of the arena. Replaces any still up.
+    fn spawn_ad_popups(&mut self, owner: usize, target: usize) {
+        self.ad_popups.retain(|p| p.owner as usize != owner);
+        let arena_w = self.manifest.viewport_width;
+        let floor_y = self.effective_floor_y();
+        let tpos = self.fighters[target].pos;
+        let theight = self.fighters[target].department.stats().height;
+        // "Their side": away from the owner, unless the target is backed into a wall.
+        let away = if tpos.x >= self.fighters[owner].pos.x { 1.0 } else { -1.0 };
+        let variant_base = (self.rng.next_u32() % 4) as u8;
+
+        for i in 0..AD_POPUP_COUNT {
+            let size = Vec2::new(
+                210.0 + self.rng.next_f32() * 60.0,
+                135.0 + self.rng.next_f32() * 35.0,
+            );
+            let (pos, follow) = if i == 0 {
+                let off = Vec2::new(0.0, -theight * 0.55);
+                (tpos + off, Some(off))
+            } else {
+                let side = if i == 1 { away } else { -away };
+                let dx = side * (150.0 + self.rng.next_f32() * 90.0);
+                let dy = -theight - 40.0 - self.rng.next_f32() * 110.0;
+                (Vec2::new(tpos.x + dx, tpos.y + dy), None)
+            };
+            let half = size * 0.5;
+            let pos = Vec2::new(
+                pos.x.clamp(half.x + 4.0, (arena_w - half.x - 4.0).max(half.x + 4.0)),
+                pos.y.clamp(half.y + 4.0, (floor_y - half.y).max(half.y + 4.0)),
+            );
+            // Stagger the expiry a little so they don't all vanish on the same frame.
+            let ttl = AD_POPUP_FRAMES + i as u16 * 8;
+            self.ad_popups.push(AdPopup {
+                owner: owner as u8,
+                pos,
+                size,
+                follow,
+                target: target as u8,
+                ttl,
+                max_ttl: ttl,
+                hp: AD_POPUP_HP,
+                variant: (variant_base + i as u8) % 4,
+                hit_lock: [0; 2],
+                shake: 0,
+            });
+        }
+    }
+
+    /// Ages the pop-ups, keeps the stuck one over its target, and lets anyone but the owner
+    /// break them with attacks: a hit on the [X] closes one outright, a light hit cracks it and a
+    /// heavy hit (or a second light one) shatters it into throwable debris.
+    fn step_ad_popups(&mut self) {
+        if self.ad_popups.is_empty() {
+            return;
+        }
+        let hitboxes = [self.fighters[0].attack_reach(), self.fighters[1].attack_reach()];
+        let mut shattered: Vec<(AdPopup, usize, bool)> = Vec::new();
+        let mut i = 0;
+        while i < self.ad_popups.len() {
+            let p = &mut self.ad_popups[i];
+            p.ttl = p.ttl.saturating_sub(1);
+            p.shake = p.shake.saturating_sub(1);
+            for l in &mut p.hit_lock {
+                *l = l.saturating_sub(1);
+            }
+            if let Some(off) = p.follow {
+                let t = &self.fighters[p.target as usize];
+                p.pos = t.pos + off;
+            }
+
+            let mut broken: Option<(usize, bool)> = None;
+            for (slot, hb) in hitboxes.iter().enumerate() {
+                let Some((rect, heavy)) = *hb else {
+                    continue;
+                };
+                if slot == p.owner as usize || p.hit_lock[slot] > 0 || !rect.intersects(p.rect()) {
+                    continue;
+                }
+                p.hit_lock[slot] = 24;
+                if rect.intersects(p.close_rect()) {
+                    p.hp = 0;
+                    broken = Some((slot, true));
+                    break;
+                }
+                p.hp = p.hp.saturating_sub(if heavy { 2 } else { 1 });
+                p.shake = 10;
+                if p.hp == 0 {
+                    broken = Some((slot, false));
+                    break;
+                }
+            }
+
+            if let Some((slot, closed)) = broken {
+                shattered.push((self.ad_popups.remove(i), slot, closed));
+            } else if self.ad_popups[i].ttl == 0 {
+                self.ad_popups.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+
+        for (popup, slot, closed) in shattered {
+            self.shatter_ad_popup(&popup, slot, closed);
+        }
+    }
+
+    /// Breaks `popup` (hit by `slot`) into loose props that `slot` can pick up and throw.
+    fn shatter_ad_popup(&mut self, popup: &AdPopup, slot: usize, closed: bool) {
+        // The pieces fly the way the punch was thrown.
+        let dir = self.fighters[slot].facing.sign();
+        let floor_y = self.effective_floor_y();
+        let piece = Vec2::new(
+            (popup.size.x / AD_DEBRIS_PIECES as f32).clamp(36.0, 96.0),
+            (popup.size.y * 0.45).clamp(26.0, 72.0),
+        );
+        let r = popup.rect();
+        for k in 0..AD_DEBRIS_PIECES {
+            let fx = (k as f32 + 0.5) / AD_DEBRIS_PIECES as f32;
+            let center = Vec2::new(
+                r.x + r.w * fx,
+                (r.y + r.h * (0.3 + 0.4 * (k % 2) as f32)).min(floor_y - piece.y * 0.5 - 2.0),
+            );
+            let vel = Vec2::new(
+                dir * (180.0 + self.rng.next_f32() * 200.0) + (fx - 0.5) * 220.0,
+                -200.0 - self.rng.next_f32() * 160.0,
+            );
+            let spin = self.rng.next_signed() * 8.0;
+            self.spawn_ad_debris(center, piece, vel, spin, slot as u8);
+        }
+        self.spawn_prop_shards(popup.pos, 6);
+        let text = if closed { "[X] CLOSED!" } else { "AD BLOCKED!" };
+        self.spawn_callout(Vec2::new(popup.pos.x, r.y), text, [255, 150, 200, 255]);
+    }
+
+    /// Adds a loose prop for a piece of a shattered pop-up. It behaves like any page debris:
+    /// grabbable, throwable, and a hazard to the other fighter while flying fast.
+    fn spawn_ad_debris(&mut self, center: Vec2, size: Vec2, vel: Vec2, spin: f32, owner: u8) {
+        let id = self.next_ad_debris_id;
+        self.next_ad_debris_id = self.next_ad_debris_id.wrapping_add(1).max(AD_DEBRIS_ID_BASE);
+        let data = ArenaObject {
+            id,
+            mapping_id: AD_DEBRIS_MAPPING_ID.to_string(),
+            role: ObjectRole::ProjectileAmmo,
+            rect: Rect::new(center.x - size.x * 0.5, center.y - size.y * 0.5, size.x, size.y),
+            sprite_path: None,
+            parent_id: None,
+            sprite_source_id: None,
+            sprite_uv: None,
+            dom_selector_ref: None,
+            label: Some("AD".to_string()),
+            physics: ObjectPhysics {
+                solid: false,
+                one_way_top: false,
+                destructible: true,
+                melee_only: true,
+                drop_contents_on_break: false,
+                hp: 30.0,
+                max_hp: 30.0,
+                mass: 0.8,
+                detach_on_grab: true,
+                shatter_on_break: true,
+            },
+            interactions: ObjectInteractions {
+                dust_on_land: false,
+                heavy_hit_shake: 2.0,
+                heavy_hit_hp_damage: 30.0,
+                grab_action: "throw".to_string(),
+                character_affinity: vec!["marketing".to_string()],
+                throw_damage: 55.0,
+                throw_knockback: 300.0,
+                throw_spin: true,
+                smash_fragments: 4,
+                smash_stun_ms: 0,
+            },
+        };
+        let mut obj = RuntimeArenaObject::new(data);
+        obj.dislodged = true;
+        obj.dynamic_pos = center;
+        obj.dynamic_vel = vel;
+        obj.dynamic_size = size;
+        obj.angular_vel = spin;
+        obj.hazard_owner = Some(owner);
+        self.objects.push(obj);
+        self.physics.spawn_loose_prop(id, center, size, 0.8, vel, spin);
     }
 
     /// Whether `obj` can be ripped off the page and thrown (by a grab or Parallel Deploy).

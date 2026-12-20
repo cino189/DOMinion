@@ -5,7 +5,7 @@ use crate::fighter::{
 };
 use crate::input::RawInput;
 use crate::math::XorShift32;
-use crate::sim::RuntimeArenaObject;
+use crate::sim::{AdPopup, RuntimeArenaObject};
 
 /// Rule-based arcade AI tailored to each corporate department archetype.
 #[derive(Debug, Clone, Default)]
@@ -22,6 +22,7 @@ impl AiController {
         me: &FighterState,
         opp: &FighterState,
         objects: &[RuntimeArenaObject],
+        popups: &[AdPopup],
         rng: &mut XorShift32,
     ) -> RawInput {
         let dx = opp.pos.x - me.pos.x;
@@ -175,6 +176,7 @@ impl AiController {
             Department::Finance => 82.0,
             Department::HrLegal => 76.0,
             Department::Corporate => 70.0,
+            Department::Marketing => 72.0,
         };
 
         if dist_x > preferred_range + 26.0 {
@@ -204,6 +206,24 @@ impl AiController {
 
         // Offensive move selection
         let roll = rng.next_f32();
+
+        // Covered in Marketing pop-ups: punch the one stuck over us out of the way.
+        let swing_reach = me.body_rect().expand(40.0);
+        let covered = popups.iter().any(|p| {
+            p.owner != me.slot && p.target == me.slot && p.rect().intersects(swing_reach)
+        });
+        if covered && dist_x > 110.0 && me.can_act() && roll < 0.35 {
+            input.left = false;
+            input.right = false;
+            if roll < 0.12 {
+                input.heavy = true;
+            } else {
+                input.light = true;
+            }
+            self.cached_input = input;
+            return input;
+        }
+
         let opp_open = !matches!(
             opp.status,
             FighterStatus::Knockdown { .. } | FighterStatus::Ko | FighterStatus::Carried { .. }
@@ -279,6 +299,19 @@ impl AiController {
                         input.heavy = true;
                     } else {
                         input.light = true;
+                    }
+                }
+            }
+            Department::Marketing => {
+                // Limited Time Offer from range, then pressure while they can't see.
+                let already_up = popups.iter().any(|p| p.owner == me.slot);
+                if special_ok && opp_open && !already_up && dist_x > 140.0 && dist_x < 520.0 && roll < 0.3 {
+                    input.special = true;
+                } else if dist_x < 96.0 {
+                    if roll < 0.62 {
+                        input.light = true;
+                    } else {
+                        input.heavy = true;
                     }
                 }
             }

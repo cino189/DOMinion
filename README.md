@@ -4,7 +4,7 @@
 
 ## Architecture
 
-- **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 5 department archetypes (**Engineering, Finance, Sales, HR/Legal, Corporate**), and rule-based AI.
+- **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 6 department archetypes (**Engineering, Finance, Sales, HR/Legal, Corporate, Marketing**), and rule-based AI.
 - **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
 - **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2P split-keyboard + 1P vs CPU modes, and SF2-style HUD.
 
@@ -72,6 +72,7 @@ Each special goes on cooldown after use; the gauge under each health bar shows w
 | **HR / Legal** | **Mandatory Training:** the opponent stops to watch a compliance video for 2.5 s. They can't move, attack or block, but the first hit they take ends it. | 10 s |
 | **Finance** | **Hostile Takeover:** next to a data table or image, lifts the whole thing, contents included. Throw it like any other prop (hold grab, aim, release). It hits harder for every item inside, and on impact it bursts and sprays them out as live debris. With no container in reach, it is the **Forensic Audit** ledger smash instead. | 5 s |
 | **Corporate** | **Restructuring:** a lunging command grab that can't be blocked. The opponent is lifted overhead while the power meter bounces; aim with the stick and press Special again to throw them (it throws on its own after 2.5 s). They take damage when they crash into the floor, a platform or a wall (a wall splat hits harder), and whatever they land on gets smashed. | 5.5 s |
+| **Marketing** | **Limited Time Offer:** three big see-through pop-up ads cover the opponent's side of the arena for 3 s, one of them stuck over the opponent and following them around. The opponent can clear them early: a light hit cracks a pop-up and a second one breaks it, a heavy hit breaks it at once, and a hit on its **[X]** corner closes it in one go. Broken pop-ups shatter into debris the opponent can pick up and throw. Marketing's own attacks pass through its ads. | 8 s |
 
 ### Combat Rules
 - **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, then bounces back down and up again for as long as you hold, so you have to time the release. While charging, the fighter stands still and the movement keys, d-pad or left stick aim the throw instead (keyboard and d-pad aim in 8 directions; the stick aims at any angle). The arrow from the fighter's chest shows the aim, and it keeps its last direction when you let go of the stick. With no direction held, the throw goes forward on a slight upward arc. A quick tap is a short lob.
@@ -103,5 +104,5 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 ### Hotkeys During Match
 - **`F2`**: Toggle **Local 2-Player** (default) / **1P vs CPU** (or start with `--cpu`)
 - **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**
-- **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`, `Corporate`)
+- **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`, `Corporate`, `Marketing`)
 - **`R`**: Instant Rematch / Reset Arena Props

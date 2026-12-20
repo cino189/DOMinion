@@ -23,6 +23,7 @@ fn embedded_atlas(file: &str) -> Option<&'static [u8]> {
         "sales.png" => include_bytes!("../../../assets/sprites/sales.png"),
         "hr_legal.png" => include_bytes!("../../../assets/sprites/hr_legal.png"),
         "corporate.png" => include_bytes!("../../../assets/sprites/corporate.png"),
+        "marketing.png" => include_bytes!("../../../assets/sprites/marketing.png"),
         _ => return None,
     })
 }

@@ -180,6 +180,176 @@ mod tests {
         assert!((state.fighters[0].pos.y - 660.0).abs() < 0.5);
     }
 
+    /// P1 Marketing far from P2, with "Limited Time Offer" fired and its pop-ups up.
+    fn marketing_popups_up() -> MatchState {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Marketing,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(300.0, floor_y);
+        state.fighters[1].pos = Vec2::new(720.0, floor_y);
+        state.tick(
+            RawInput {
+                special: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..16 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        state
+    }
+
+    fn ad_debris(state: &MatchState) -> Vec<&sim::RuntimeArenaObject> {
+        state
+            .objects
+            .iter()
+            .filter(|o| sim::is_ad_debris_id(o.data.id))
+            .collect()
+    }
+
+    #[test]
+    fn marketing_limited_time_offer_covers_the_opponent_then_expires() {
+        let mut state = marketing_popups_up();
+        assert_eq!(state.ad_popups.len(), 3);
+        assert!(state.ad_popups.iter().all(|p| p.owner == 0 && p.target == 1));
+        // One is stuck over P2 and follows them around; the others sit on P2's side.
+        let stuck = state.ad_popups.iter().find(|p| p.follow.is_some()).unwrap();
+        assert!(stuck.rect().intersects(state.fighters[1].body_rect()));
+        assert!(state
+            .ad_popups
+            .iter()
+            .all(|p| p.pos.x > state.fighters[0].pos.x + 100.0));
+        let walk_right = RawInput {
+            right: true,
+            ..Default::default()
+        };
+        for _ in 0..20 {
+            state.tick(RawInput::default(), walk_right);
+        }
+        let stuck = state.ad_popups.iter().find(|p| p.follow.is_some()).unwrap();
+        assert!((stuck.pos.x - state.fighters[1].pos.x).abs() < 1.0);
+        assert!(
+            state.fighters[0].special_cooldown_frames > 0,
+            "the special goes on cooldown"
+        );
+
+        // Left alone, they close by themselves after about 3 s without leaving debris.
+        for _ in 0..(fighter::AD_POPUP_FRAMES as usize + 20) {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.ad_popups.is_empty());
+        assert!(ad_debris(&state).is_empty());
+    }
+
+    #[test]
+    fn punching_a_popup_shatters_it_into_throwable_debris() {
+        let mut state = marketing_popups_up();
+        let light = RawInput {
+            light: true,
+            ..Default::default()
+        };
+        // One light punch only cracks the stuck pop-up; the second one breaks it.
+        state.tick(RawInput::default(), light);
+        for _ in 0..30 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.ad_popups.iter().any(|p| p.follow.is_some() && p.hp == 1));
+        state.tick(RawInput::default(), light);
+        for _ in 0..30 {
+            if state.ad_popups.iter().all(|p| p.follow.is_none()) {
+                break;
+            }
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.ad_popups.iter().all(|p| p.follow.is_none()));
+        // The pieces fly off as P2's debris: the ones still flying fast can hit Marketing.
+        let debris = ad_debris(&state);
+        assert_eq!(debris.len(), 3);
+        assert!(debris.iter().all(|o| o.dislodged && o.hazard_owner != Some(0)));
+        assert!(debris.iter().any(|o| o.hazard_owner == Some(1)));
+
+        // Once it settles, P2 can pick a piece up like any other prop.
+        for _ in 0..90 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        let piece = ad_debris(&state)[0].dynamic_pos;
+        let floor_y = state.effective_floor_y();
+        state.fighters[1].pos = Vec2::new(piece.x, floor_y);
+        state.tick(
+            RawInput::default(),
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+        );
+        state.tick(RawInput::default(), RawInput::default());
+        let held = state.fighters[1].held_prop.expect("P2 picked up pop-up debris");
+        assert!(sim::is_ad_debris_id(held.object_id));
+
+        // Debris doesn't survive into the next round.
+        state.start_round();
+        assert!(ad_debris(&state).is_empty());
+        assert!(state.ad_popups.is_empty());
+    }
+
+    #[test]
+    fn hitting_the_popup_close_button_clears_it_in_one_hit() {
+        let mut state = marketing_popups_up();
+        // Park the pop-ups out of the way, then line one's [X] up with P2's punch.
+        for p in &mut state.ad_popups {
+            p.follow = None;
+            p.pos = Vec2::new(150.0, 90.0);
+        }
+        state.tick(
+            RawInput::default(),
+            RawInput {
+                light: true,
+                ..Default::default()
+            },
+        );
+        let mut reach = None;
+        for _ in 0..20 {
+            reach = state.fighters[1].attack_reach();
+            if reach.is_some() {
+                break;
+            }
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        let (rect, heavy) = reach.expect("the punch becomes active");
+        assert!(!heavy);
+        let close = state.ad_popups[0].close_rect();
+        state.ad_popups[0].pos += rect.center() - close.center();
+        state.tick(RawInput::default(), RawInput::default());
+        assert_eq!(state.ad_popups.len(), 2);
+        assert!(state.callouts.iter().any(|c| c.text == "[X] CLOSED!"));
+    }
+
+    #[test]
+    fn marketings_own_attacks_pass_through_its_popups() {
+        let mut state = marketing_popups_up();
+        let floor_y = state.effective_floor_y();
+        // Marketing walks up behind the stuck pop-up and swings at it: nothing breaks.
+        state.fighters[0].pos = Vec2::new(state.fighters[1].pos.x - 70.0, floor_y);
+        state.tick(
+            RawInput {
+                heavy: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        for _ in 0..30 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.ad_popups.iter().all(|p| p.hp == 2));
+        assert!(ad_debris(&state).is_empty());
+    }
+
     #[test]
     fn hr_mandatory_training_freezes_opponent_until_hit() {
         let mut state = MatchState::new(
@@ -917,6 +1087,7 @@ mod tests {
                 &state.fighters[0],
                 &state.fighters[1],
                 &state.objects,
+                &state.ad_popups,
                 &mut state.rng,
             );
             state.tick(p1_in, RawInput::default());
