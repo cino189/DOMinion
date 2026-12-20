@@ -29,7 +29,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Capture a web page (headless, interactive login for SPAs like Vortex, or attached CDP tab) into a stage bundle
+    /// Capture a web page (headless, interactive login for SPAs, or attached CDP tab) into a stage bundle
     Capture {
         #[command(flatten)]
         args: CaptureArgs,

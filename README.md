@@ -5,7 +5,7 @@
 ## Architecture
 
 - **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 4 department archetypes (**Engineering, Finance, Sales, HR/Legal**), and rule-based AI.
-- **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs like Vortex), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
+- **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
 - **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2P split-keyboard + 1P vs CPU modes, and SF2-style HUD.
 
 ---
@@ -21,17 +21,17 @@ Or play an existing stage bundle directly:
 cargo run -- play stages/demo_stage --p1 engineering --p2 finance
 ```
 
-### 2. Capturing an Authenticated App (e.g., Vortex SPA)
+### 2. Capturing an Authenticated App
 
 You don't need to configure tokens or cookies manually—let Chrome handle SSO/MFA/OIDC directly using either **Interactive Mode** or **Attached Tab Mode**:
 
 #### Option A: Interactive Login Window (Recommended — Saves Session Profile)
-Opens a visible Chrome window with a dedicated persistent profile. Log into Vortex SPA once, navigate to the dashboard you want to turn into an arena, and press `ENTER` in your terminal:
+Opens a visible Chrome window with a dedicated persistent profile. Log into the app once, navigate to the dashboard you want to turn into an arena, and press `ENTER` in your terminal:
 ```bash
-cargo run -- capture https://your-vortex-spa-url.example/dashboard \
+cargo run -- capture https://your-app.example/dashboard \
   --interactive \
-  --config configs/vortex_spa.json \
-  -o stages/vortex_arena \
+  --config configs/default.json \
+  -o stages/my_arena \
   --play
 ```
 *(Subsequent runs reuse your saved browser profile so you stay logged in.)*
@@ -41,9 +41,9 @@ If you already run Chrome with `--remote-debugging-port=9222 --remote-allow-orig
 ```bash
 cargo run -- capture \
   --cdp-url http://127.0.0.1:9222 \
-  --tab-match vortex \
-  --config configs/vortex_spa.json \
-  -o stages/vortex_arena \
+  --tab-match dashboard \
+  --config configs/default.json \
+  -o stages/my_arena \
   --play
 ```
 *(Matched DOM elements are temporarily hidden for `<100ms` to snapshot the clean background and are immediately restored so your live tab is untouched.)*

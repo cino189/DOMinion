@@ -101,7 +101,7 @@ pub fn default_persistent_profile_dir(browser: &BrowserExecutable) -> Result<Pat
         .ok_or_else(|| anyhow!("HOME environment variable is not set"))?;
     let dir = match browser {
         // Inside Flatpak's per-app data directory so Flatpak Chrome always has write access
-        // without extra sandbox overrides, persisting Vortex SPA cookies/SSO sessions across runs!
+        // without extra sandbox overrides, persisting SPA cookies/SSO sessions across runs!
         BrowserExecutable::Flatpak { app_id } => home
             .join(".var/app")
             .join(app_id)

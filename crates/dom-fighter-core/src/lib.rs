@@ -29,7 +29,7 @@ mod tests {
 
         StageManifest {
             title: "Test Dashboard".to_string(),
-            source_url: "https://vortex.example/dashboard".to_string(),
+            source_url: "https://acme.example/dashboard".to_string(),
             viewport_width: 1280.0,
             viewport_height: 720.0,
             device_pixel_ratio: 1.0,
@@ -457,21 +457,21 @@ mod tests {
     }
 
     #[test]
-    fn fighter_jumps_and_double_jumps_onto_4k_vortex_table_and_cards() {
+    fn fighter_jumps_and_double_jumps_onto_4k_dashboard_table_and_cards() {
         let cfg = MappingConfig::default_heuristic();
         let button_mapping = &cfg.mappings[3]; // ProjectileAmmo (`solid: false` initially)
         let table_mapping = &cfg.mappings[4];
 
-        let vortex_like = StageManifest {
-            title: "Vortex 4K Arena".to_string(),
-            source_url: "https://vortex.example/pages/mine-home".to_string(),
+        let dashboard_like = StageManifest {
+            title: "Acme 4K Arena".to_string(),
+            source_url: "https://acme.example/pages/mine-home".to_string(),
             viewport_width: 3072.0,
             viewport_height: 1610.0,
             device_pixel_ratio: 1.25,
             floor_y: 1588.0,
             background_path: "background.png".to_string(),
             objects: vec![
-                // Card-sized button at y=684.5 (like `button.btn-group-button` in Vortex Quant)
+                // Card-sized button at y=684.5 (like a button-group button in a real dashboard)
                 ArenaObject::from_mapping(
                     18,
                     button_mapping,
@@ -493,7 +493,7 @@ mod tests {
         };
 
         let mut state = MatchState::new(
-            vortex_like,
+            dashboard_like,
             Department::Engineering,
             Department::Finance,
             false,
@@ -506,7 +506,7 @@ mod tests {
 
         let floor_y = state.effective_floor_y();
 
-        // 1. Single jump from the floor lands on the Vortex data table (id 41)!
+        // 1. Single jump from the floor lands on the data table (id 41)!
         let table_center_x = state.objects[1].data.rect.center().x;
         state.fighters[0].pos = Vec2::new(table_center_x, floor_y);
         state.tick(
@@ -719,8 +719,8 @@ mod tests {
         );
 
         let manifest = StageManifest {
-            title: "Vortex Fleet Chart".to_string(),
-            source_url: "https://vortex.example/pages/mine-fleet".to_string(),
+            title: "Acme Fleet Chart".to_string(),
+            source_url: "https://acme.example/pages/mine-fleet".to_string(),
             viewport_width: 3072.0,
             viewport_height: 1610.0,
             device_pixel_ratio: 1.25,

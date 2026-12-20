@@ -30,7 +30,7 @@ pub struct CaptureArgs {
     pub output: PathBuf,
 
     /// Open a visible browser window with a persistent login profile so you can authenticate
-    /// (e.g., SSO/MFA in Vortex SPA) and press ENTER when the page is ready to snapshot.
+    /// (e.g., SSO/MFA in a web app) and press ENTER when the page is ready to snapshot.
     #[arg(short, long)]
     pub interactive: bool,
 
@@ -258,7 +258,7 @@ pub fn run_capture(args: &CaptureArgs) -> Result<StageManifest> {
         println!();
         println!("==================================================================");
         println!(" INTERACTIVE AUTH MODE");
-        println!(" 1. Log into your application (e.g., Vortex SPA) in the browser.");
+        println!(" 1. Log into your application in the browser.");
         println!(" 2. Navigate & scroll to the exact screen you want as your arena.");
         println!(" 3. Press [ENTER] here when the page is rendered and ready!");
         println!("==================================================================");
@@ -965,12 +965,8 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let default_cfg =
             load_mapping_config(Some(&root.join("configs/default.json"))).expect("default.json");
-        let vortex_cfg = load_mapping_config(Some(&root.join("configs/vortex_spa.json")))
-            .expect("vortex_spa.json");
 
         assert_eq!(default_cfg.mappings.len(), 4);
-        assert_eq!(vortex_cfg.mappings.len(), 4);
-        assert_eq!(vortex_cfg.match_rule.host_glob.as_deref(), Some("*vortex*"));
     }
 
     #[test]
@@ -986,13 +982,13 @@ mod tests {
             CdpTargetInfo {
                 id: "2".to_string(),
                 target_type: "page".to_string(),
-                title: "Vortex SPA — Operations".to_string(),
-                url: "https://vortex.internal.corp/app/dashboard".to_string(),
+                title: "Acme Ops — Operations".to_string(),
+                url: "https://ops.acme.example/app/dashboard".to_string(),
                 web_socket_debugger_url: Some("ws://127.0.0.1:9222/devtools/page/2".to_string()),
             },
         ];
 
-        let picked = select_target_tab(&tabs, Some("vortex"), None).expect("matched vortex tab");
+        let picked = select_target_tab(&tabs, Some("acme"), None).expect("matched acme tab");
         assert_eq!(picked.id, "2");
     }
 
