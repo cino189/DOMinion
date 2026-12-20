@@ -26,6 +26,9 @@ pub struct RuntimeArenaObject {
     pub grabbed_by: Option<u8>,
     pub shake_frames: u8,
     pub offset: Vec2,
+    /// True while held inside an intact destructible parent container (e.g. a data table).
+    #[serde(default)]
+    pub locked_in_parent: bool,
     /// True when knocked out of its static DOM slot into the Box2D rigid-body simulation.
     #[serde(default)]
     pub dislodged: bool,
@@ -55,6 +58,7 @@ impl RuntimeArenaObject {
             grabbed_by: None,
             shake_frames: 0,
             offset: Vec2::ZERO,
+            locked_in_parent: false,
             dislodged: false,
             dynamic_pos: center,
             dynamic_vel: Vec2::ZERO,
@@ -71,6 +75,7 @@ impl RuntimeArenaObject {
         self.grabbed_by = None;
         self.shake_frames = 0;
         self.offset = Vec2::ZERO;
+        self.locked_in_parent = false;
         self.dislodged = false;
         self.dynamic_pos = self.data.rect.center();
         self.dynamic_vel = Vec2::ZERO;
@@ -272,12 +277,13 @@ impl MatchState {
             floor_y,
         );
 
-        let objects: Vec<RuntimeArenaObject> = manifest
+        let mut objects: Vec<RuntimeArenaObject> = manifest
             .objects
             .iter()
             .cloned()
             .map(RuntimeArenaObject::new)
             .collect();
+        Self::refresh_locked_children(&mut objects);
         let fighters = [
             FighterState::new(0, p1_dept, p1_spawn, Facing::Right),
             FighterState::new(1, p2_dept, p2_spawn, Facing::Left),
@@ -345,6 +351,7 @@ impl MatchState {
         for obj in &mut self.objects {
             obj.reset();
         }
+        Self::refresh_locked_children(&mut self.objects);
         self.projectiles.clear();
         self.firewalls.clear();
         self.fragments.clear();
@@ -475,6 +482,20 @@ impl MatchState {
 
         // Check KO or Timeout
         self.check_round_end();
+    }
+
+    fn refresh_locked_children(objects: &mut [RuntimeArenaObject]) {
+        let intact_containers: std::collections::BTreeSet<u32> = objects
+            .iter()
+            .filter(|o| o.intact && !o.dislodged && o.data.is_destructible_container())
+            .map(|o| o.data.id)
+            .collect();
+        for obj in objects {
+            obj.locked_in_parent = obj
+                .data
+                .parent_id
+                .is_some_and(|pid| intact_containers.contains(&pid));
+        }
     }
 
     fn alloc_physics_uid(&mut self) -> u64 {
@@ -691,9 +712,9 @@ impl MatchState {
             }
         }
 
-        // 3. Apply Box2D rigid-body impacts against destructible HazardProp tables
+        // 3. Apply Box2D rigid-body impacts only against non-melee-only HazardProps
         for &(table_id, impact_dmg) in &events.table_impacts {
-            self.damage_single_arena_object(table_id, impact_dmg);
+            self.damage_single_arena_object(table_id, impact_dmg, false);
         }
 
         events
@@ -1069,7 +1090,7 @@ impl MatchState {
                 );
                 let audit_zone = Rect::new(pos.x - 115.0, pos.y - 115.0, 230.0, 140.0);
                 self.dislodge_props_in_rect(audit_zone, pos, 3);
-                self.damage_arena_objects_in_rect(audit_zone, 45.0);
+                self.damage_arena_objects_in_rect(audit_zone, 45.0, true);
                 self.physics.apply_radial_blast(pos, 155.0, 3.2);
             }
             (Department::Finance, MoveKind::Heavy) => {
@@ -1082,7 +1103,7 @@ impl MatchState {
                 );
                 let slam_zone = Rect::new(pos.x - 160.0, pos.y - 130.0, 320.0, 160.0);
                 self.dislodge_props_in_rect(slam_zone.expand(45.0), pos, 3);
-                self.damage_arena_objects_in_rect(slam_zone, 40.0);
+                self.damage_arena_objects_in_rect(slam_zone, 40.0, true);
                 self.physics.apply_radial_blast(pos, 210.0, 4.0);
             }
             (Department::HrLegal, MoveKind::Special) => {
@@ -1099,7 +1120,7 @@ impl MatchState {
                     pos.x - 104.0
                 };
                 let gavel_zone = Rect::new(gavel_x, pos.y - 90.0, 92.0, 96.0);
-                self.damage_arena_objects_in_rect(gavel_zone, 42.0);
+                self.damage_arena_objects_in_rect(gavel_zone, 42.0, true);
             }
             _ => {}
         }
@@ -1131,6 +1152,7 @@ impl MatchState {
             let is_oversized = (obj.data.rect.w > 260.0 && obj.data.rect.h > 140.0)
                 || obj.data.rect.w > self.manifest.viewport_width * 0.30;
             let grabbable = obj.intact
+                && !obj.locked_in_parent
                 && obj.grabbed_by.is_none()
                 && standing_on != Some(obj.data.id)
                 && (!is_oversized || obj.data.is_melee_bar())
@@ -1417,6 +1439,7 @@ impl MatchState {
                     o.data.id == stand_id
                         && o.intact
                         && !o.dislodged
+                        && !o.locked_in_parent
                         && o.data.physics.solid
                         && (self.fighters[slot].pos.x + half_w * 0.65) > o.data.rect.left()
                         && (self.fighters[slot].pos.x - half_w * 0.65) < o.data.rect.right()
@@ -1459,7 +1482,7 @@ impl MatchState {
 
         if self.fighters[slot].vel.y >= 0.0 && self.fighters[slot].drop_through_frames == 0 {
             for obj in &self.objects {
-                if !obj.intact || obj.dislodged || !obj.data.physics.solid {
+                if !obj.intact || obj.dislodged || obj.locked_in_parent || !obj.data.physics.solid {
                     continue;
                 }
                 let r = obj.data.rect;
@@ -1595,7 +1618,7 @@ impl MatchState {
                         hb.knockback.x.abs().max(295.0) * if is_bat { 1.75 } else { 1.55 };
                     let launch = Vec2::new(dir * launch_speed_x, hb.knockback.y.min(-185.0));
                     let swat_rect = if self.fighters[slot].grounded {
-                        let bottom = (self.fighters[slot].pos.y + 4.0).max(hb.rect.bottom());
+                        let bottom = (self.fighters[slot].pos.y + 8.0).max(hb.rect.bottom());
                         Rect::new(hb.rect.x, hb.rect.y, hb.rect.w, bottom - hb.rect.y)
                     } else {
                         hb.rect
@@ -1616,18 +1639,30 @@ impl MatchState {
                         );
                     }
 
-                    if hb.is_heavy || is_bat {
-                        let mult = if spec.kind == MoveKind::BatHeavy {
-                            0.95
-                        } else if hb.is_heavy {
-                            0.70
-                        } else {
-                            0.50
+                    // All melee strikes (Light, Heavy, Bat swings, and Engineering melee Special)
+                    // damage destructible containers, including tables the fighter is standing on.
+                    let dept = self.fighters[slot].department;
+                    let side_effect_handled_special = spec.kind == MoveKind::Special
+                        && matches!(dept, Department::Finance | Department::HrLegal);
+                    let is_melee_strike = spec.kind != MoveKind::PropGrabThrow
+                        && !spec.unblockable_grab
+                        && !side_effect_handled_special;
+
+                    if is_melee_strike {
+                        let (mult, enforce_heavy_floor) = match spec.kind {
+                            MoveKind::BatHeavy => (0.95, true),
+                            MoveKind::Heavy | MoveKind::Special => (0.70, true),
+                            MoveKind::BatLight => (0.70, false),
+                            MoveKind::Light | MoveKind::PropGrabThrow => (0.60, false),
                         };
                         if spec.kind == MoveKind::BatHeavy || hb.is_heavy {
                             self.dislodge_props_in_rect(hb.rect.expand(14.0), hb.rect.center(), 2);
                         }
-                        if self.damage_arena_objects_in_rect(hb.rect, hb.damage * mult) > 0
+                        if self.damage_arena_objects_in_rect(
+                            swat_rect,
+                            hb.damage * mult,
+                            enforce_heavy_floor,
+                        ) > 0
                             && is_bat
                         {
                             bat_used[slot] = true;
@@ -1741,7 +1776,7 @@ impl MatchState {
             if let Some(widget_rect) = self
                 .objects
                 .iter()
-                .filter(|o| o.intact && o.data.rect.intersects(slam_zone))
+                .filter(|o| o.intact && !o.locked_in_parent && o.data.rect.intersects(slam_zone))
                 .map(|o| o.data.rect)
                 .next()
             {
@@ -1750,7 +1785,7 @@ impl MatchState {
                     .center()
                     .x
                     .clamp(60.0, self.manifest.viewport_width - 60.0);
-                self.damage_arena_objects_in_rect(widget_rect.expand(12.0), 55.0);
+                self.damage_arena_objects_in_rect(widget_rect.expand(12.0), 55.0, true);
                 self.dislodge_props_in_rect(widget_rect.expand(55.0), contact_pt, 3);
                 self.physics.apply_radial_blast(contact_pt, 185.0, 4.2);
                 self.spawn_callout(contact_pt, "DEAL CLOSED! +KPI SLAM", [255, 200, 70, 255]);
@@ -1894,8 +1929,14 @@ impl MatchState {
                         should_shatter = true;
                     }
                     ThrownImpactTarget::HazardTable(table_id) => {
-                        if proj.bounce_cooldown == 0 {
-                            self.damage_single_arena_object(table_id, proj.damage * 0.65);
+                        let is_melee_only = self
+                            .objects
+                            .iter()
+                            .find(|o| o.data.id == table_id)
+                            .map(|o| o.data.physics.melee_only)
+                            .unwrap_or(true);
+                        if !is_melee_only && proj.bounce_cooldown == 0 {
+                            self.damage_single_arena_object(table_id, proj.damage * 0.65, false);
                             self.spawn_sparks(proj.pos, ParticleKind::HitSpark, 7);
                             if proj.bounces == 0 {
                                 proj.bounces = 1;
@@ -2037,6 +2078,7 @@ impl MatchState {
                     || obj.data.rect.w > vw * 0.30;
                 let eligible = obj.intact
                     && !obj.dislodged
+                    && !obj.locked_in_parent
                     && obj.grabbed_by.is_none()
                     && standing_0 != Some(obj.data.id)
                     && standing_1 != Some(obj.data.id)
@@ -2093,13 +2135,16 @@ impl MatchState {
         count
     }
 
-    fn damage_single_arena_object(&mut self, object_id: u32, damage: f32) {
-        let mut broken: Option<(u32, Vec2, Vec2, usize)> = None;
+    fn damage_single_arena_object(&mut self, object_id: u32, damage: f32, is_melee: bool) {
+        let mut broken: Option<(u32, Rect, usize, bool)> = None;
         if let Some(obj) = self
             .objects
             .iter_mut()
-            .find(|o| o.data.id == object_id && o.intact)
+            .find(|o| o.data.id == object_id && o.intact && !o.locked_in_parent)
         {
+            if !is_melee && obj.data.physics.melee_only {
+                return;
+            }
             obj.shake_frames = 10;
             if obj.data.role == ObjectRole::HazardProp
                 || (obj.data.physics.destructible && obj.data.role != ObjectRole::ProjectileAmmo)
@@ -2111,39 +2156,44 @@ impl MatchState {
                     obj.dislodged = false;
                     broken = Some((
                         obj.data.id,
-                        obj.world_rect().center(),
-                        Vec2::new(obj.data.rect.w, obj.data.rect.h),
+                        obj.world_rect(),
                         obj.data.interactions.smash_fragments.max(10) as usize,
+                        obj.data.physics.drop_contents_on_break,
                     ));
                 }
             }
         }
-        if let Some((oid, center, size, count)) = broken {
-            self.physics.remove_static_object(oid);
-            self.physics.remove_loose_prop(oid);
-            self.spawn_uv_shatter(oid, center, size, 0.0, Vec2::new(0.0, -95.0), count);
-            self.physics.apply_radial_blast(center, 150.0, 2.6);
-            self.spawn_callout(center, "TABLE DROPPED!", [255, 160, 80, 255]);
+        if let Some((oid, rect, count, drop_contents)) = broken {
+            self.handle_broken_arena_object(oid, rect, count, drop_contents);
         }
     }
 
-    fn damage_arena_objects_in_rect(&mut self, zone: Rect, damage: f32) -> usize {
-        let mut hit_count = 0usize;
-        let mut broken_props: Vec<(u32, Vec2, Vec2, usize)> = Vec::new();
+    fn damage_arena_objects_in_rect(
+        &mut self,
+        zone: Rect,
+        damage: f32,
+        enforce_heavy_floor: bool,
+    ) -> usize {
+        let mut damaged_destructibles = 0usize;
+        let mut broken_props: Vec<(u32, Rect, usize, bool)> = Vec::new();
         let mut max_shake = 0.0f32;
 
         for obj in &mut self.objects {
-            if !obj.intact || !obj.world_rect().intersects(zone) {
+            if !obj.intact || obj.locked_in_parent || !obj.world_rect().intersects(zone) {
                 continue;
             }
-            hit_count += 1;
             obj.shake_frames = 10;
             max_shake = max_shake.max(obj.data.interactions.heavy_hit_shake);
 
             if obj.data.role == ObjectRole::HazardProp
                 || (obj.data.physics.destructible && obj.data.role != ObjectRole::ProjectileAmmo)
             {
-                let actual_dmg = damage.max(obj.data.interactions.heavy_hit_hp_damage);
+                damaged_destructibles += 1;
+                let actual_dmg = if enforce_heavy_floor {
+                    damage.max(obj.data.interactions.heavy_hit_hp_damage)
+                } else {
+                    damage
+                };
                 obj.hp -= actual_dmg;
                 if obj.hp <= 0.0 {
                     obj.hp = 0.0;
@@ -2151,9 +2201,9 @@ impl MatchState {
                     obj.dislodged = false;
                     broken_props.push((
                         obj.data.id,
-                        obj.data.rect.center(),
-                        Vec2::new(obj.data.rect.w, obj.data.rect.h),
+                        obj.data.rect,
                         obj.data.interactions.smash_fragments.max(10) as usize,
+                        obj.data.physics.drop_contents_on_break,
                     ));
                 }
             }
@@ -2162,15 +2212,114 @@ impl MatchState {
         if max_shake > 0.0 {
             self.screen_shake = self.screen_shake.max(max_shake);
         }
-        for (obj_id, center, size, count) in broken_props {
-            self.physics.remove_static_object(obj_id);
-            self.physics.remove_loose_prop(obj_id);
-            self.spawn_uv_shatter(obj_id, center, size, 0.0, Vec2::new(0.0, -95.0), count);
-            self.physics.apply_radial_blast(center, 150.0, 2.6);
-            self.spawn_callout(center, "TABLE DROPPED!", [255, 160, 80, 255]);
+        for (obj_id, rect, count, drop_contents) in broken_props {
+            self.handle_broken_arena_object(obj_id, rect, count, drop_contents);
         }
 
-        hit_count
+        damaged_destructibles
+    }
+
+    fn handle_broken_arena_object(
+        &mut self,
+        obj_id: u32,
+        rect: Rect,
+        smash_fragments: usize,
+        drop_contents: bool,
+    ) {
+        let center = rect.center();
+        self.physics.remove_static_object(obj_id);
+        self.physics.remove_loose_prop(obj_id);
+        // Jostle pre-existing nearby floor debris before spawning this container's own contents
+        // so the newly dropped items cascade down into a pile beneath the broken container.
+        self.physics.apply_radial_blast(center, 145.0, 2.2);
+
+        let dropped = if drop_contents {
+            self.release_contained_objects(obj_id, rect)
+        } else {
+            self.unlock_contained_objects(obj_id);
+            0
+        };
+
+        if dropped > 0 {
+            self.spawn_prop_shards(center, 8);
+            self.spawn_dust(center, 8);
+            self.spawn_callout(center, "TABLE SMASHED!", [255, 175, 85, 255]);
+        } else {
+            self.spawn_uv_shatter(
+                obj_id,
+                center,
+                Vec2::new(rect.w, rect.h),
+                0.0,
+                Vec2::new(0.0, -95.0),
+                smash_fragments,
+            );
+            self.spawn_callout(center, "TABLE DROPPED!", [255, 160, 80, 255]);
+        }
+    }
+
+    fn unlock_contained_objects(&mut self, parent_id: u32) {
+        for obj in &mut self.objects {
+            if obj.data.parent_id == Some(parent_id) {
+                obj.locked_in_parent = false;
+            }
+        }
+    }
+
+    /// Drops all intact objects contained inside `parent_id` into persistent Box2D rigid bodies
+    /// so they rain down, pile up on the floor, and can be grabbed or swatted by players.
+    fn release_contained_objects(&mut self, parent_id: u32, parent_rect: Rect) -> usize {
+        let child_indices: Vec<usize> = self
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, obj)| {
+                if obj.data.parent_id == Some(parent_id) && obj.intact && !obj.dislodged {
+                    Some(idx)
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        let half_w = (parent_rect.w * 0.5).max(1.0);
+        let parent_cx = parent_rect.center().x;
+        let mut dropped = 0usize;
+
+        for idx in child_indices {
+            let oid = self.objects[idx].data.id;
+            let raw = self.objects[idx].data.rect;
+            let center = raw.center();
+            let size = Vec2::new(raw.w.clamp(14.0, 175.0), raw.h.clamp(11.0, 120.0));
+            let mass = (self.objects[idx].data.physics.mass
+                * prop_size_damage_factor(Vec2::new(raw.w, raw.h)))
+            .clamp(0.45, 3.2);
+
+            let rel_x = ((center.x - parent_cx) / half_w).clamp(-1.0, 1.0);
+            let vel = Vec2::new(
+                rel_x * 55.0 + self.rng.next_signed() * 48.0,
+                -45.0 - self.rng.next_f32() * 75.0,
+            );
+            let spin = self.rng.next_signed() * 4.2;
+
+            self.objects[idx].locked_in_parent = false;
+            self.objects[idx].dislodged = true;
+            self.objects[idx].dynamic_pos = center;
+            self.objects[idx].dynamic_vel = vel;
+            self.objects[idx].dynamic_size = size;
+            self.objects[idx].rotation = 0.0;
+            self.objects[idx].angular_vel = spin;
+            self.objects[idx].offset = Vec2::ZERO;
+            self.objects[idx].shake_frames = 0;
+            self.objects[idx].data.role = ObjectRole::ProjectileAmmo;
+            self.objects[idx].data.physics.solid = false;
+            self.objects[idx].data.physics.detach_on_grab = true;
+
+            self.physics
+                .spawn_loose_prop(oid, center, size, mass, vel, spin);
+            dropped += 1;
+        }
+
+        dropped
     }
 
     fn check_round_end(&mut self) {

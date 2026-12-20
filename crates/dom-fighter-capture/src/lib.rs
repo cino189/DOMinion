@@ -81,6 +81,18 @@ struct JsEvaluatedElement {
 }
 
 #[derive(Debug, Deserialize)]
+struct JsContainedElement {
+    id: u32,
+    parent_id: u32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    dom_ref: String,
+    label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct JsChartRegion {
     x: f32,
     y: f32,
@@ -97,6 +109,8 @@ struct JsDomInspection {
     dpr: f32,
     floor_y: f32,
     elements: Vec<JsEvaluatedElement>,
+    #[serde(default)]
+    contained_elements: Vec<JsContainedElement>,
     #[serde(default)]
     unextracted_charts: Vec<JsChartRegion>,
 }
@@ -398,11 +412,15 @@ fn capture_session_to_bundle(
                         ObjectRole::ProjectileAmmo => 3,
                     }
                 };
+                let is_destructible_container = (m.role == ObjectRole::HazardProp
+                    || (m.physics.destructible && m.role != ObjectRole::ProjectileAmmo))
+                    && m.physics.drop_contents_on_break;
                 json!({
                     "index": idx,
                     "selector": m.selector,
                     "is_bar": is_bar,
                     "is_control": m.role == ObjectRole::ProjectileAmmo && !is_bar,
+                    "is_destructible_container": is_destructible_container,
                     "priority": priority,
                 })
             })
@@ -456,6 +474,54 @@ fn capture_session_to_bundle(
                 const x1 = Math.min(vw, r.right);
                 const y1 = Math.min(vh, r.bottom);
                 return {{ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }};
+            }};
+
+            const intersectRect = (a, b) => {{
+                const x0 = Math.max(a.x, b.x);
+                const y0 = Math.max(a.y, b.y);
+                const x1 = Math.min(a.x + a.w, b.x + b.w);
+                const y1 = Math.min(a.y + a.h, b.y + b.h);
+                return {{ x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) }};
+            }};
+
+            // Clip element rect against any scrollable/clipping ancestor so off-scroll table rows
+            // never bleed outside their scrollport or overlap panels underneath.
+            const visibleClippedRect = (el) => {{
+                let cr = clampRect(el.getBoundingClientRect());
+                let p = el.parentElement;
+                while (p && p !== document.body && p !== document.documentElement && cr.w > 0 && cr.h > 0) {{
+                    const cs = window.getComputedStyle(p);
+                    const ox = cs.overflowX || cs.overflow || 'visible';
+                    const oy = cs.overflowY || cs.overflow || 'visible';
+                    const clipsX = ox === 'hidden' || ox === 'clip' || ox === 'auto' || ox === 'scroll';
+                    const clipsY = oy === 'hidden' || oy === 'clip' || oy === 'auto' || oy === 'scroll';
+                    if (clipsX || clipsY) {{
+                        const pr = p.getBoundingClientRect();
+                        const x0 = clipsX ? Math.max(cr.x, pr.left) : cr.x;
+                        const x1 = clipsX ? Math.min(cr.x + cr.w, pr.right) : cr.x + cr.w;
+                        const y0 = clipsY ? Math.max(cr.y, pr.top) : cr.y;
+                        const y1 = clipsY ? Math.min(cr.y + cr.h, pr.bottom) : cr.y + cr.h;
+                        cr = {{ x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) }};
+                    }}
+                    p = p.parentElement;
+                }}
+                return cr;
+            }};
+
+            const elementTextValue = (el) => {{
+                if ('value' in el && typeof el.value === 'string' && el.value.trim().length > 0) {{
+                    return el.value.trim();
+                }}
+                const txt = (el.innerText || '').trim();
+                if (txt.length > 0) return txt;
+                if (el.querySelectorAll) {{
+                    for (const inp of el.querySelectorAll('input:not([type="hidden"]), textarea, select')) {{
+                        if (typeof inp.value === 'string' && inp.value.trim().length > 0) {{
+                            return inp.value.trim();
+                        }}
+                    }}
+                }}
+                return (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').trim();
             }};
 
             const overlapsExistingBar = (boxes, cand) => {{
@@ -514,21 +580,166 @@ fn capture_session_to_bundle(
 
             const seen = new Set();
             const results = [];
+            const containedResults = [];
             const svgsWithExtractedBars = new Set();
+            const MAX_CHILDREN_PER_CONTAINER = 32;
+            const MAX_CONTAINED_TOTAL = 160;
             let nextId = 1;
 
-            const pushElement = (el, mappingIdx, isBar, isControl) => {{
+            const overlapsAcceptedChild = (boxes, cand) => {{
+                const candArea = Math.max(1, cand.w * cand.h);
+                for (const b of boxes) {{
+                    const inter = intersectRect(b, cand);
+                    if (inter.w > 0 && inter.h > 0) {{
+                        const interArea = inter.w * inter.h;
+                        const minArea = Math.min(candArea, Math.max(1, b.w * b.h));
+                        if (interArea > 0.30 * minArea) return true;
+                    }}
+                }}
+                return false;
+            }};
+
+            const tightenWideCellRect = (el, cr, txt) => {{
+                if (cr.w <= 190 || txt.length === 0) return cr;
+                const tag = el.tagName.toLowerCase();
+                const cs = window.getComputedStyle(el);
+                if (tag === 'input' || tag === 'textarea' || tag === 'select') {{
+                    const bw = parseFloat(cs.borderTopWidth || '0') + parseFloat(cs.borderBottomWidth || '0');
+                    const bg = (cs.backgroundColor || '').trim().toLowerCase();
+                    const frameless = bw < 1 || bg === 'transparent' || bg.startsWith('rgba(0, 0, 0, 0)');
+                    if (!frameless && cr.w <= 240) return cr;
+                    const fontPx = Math.max(10, parseFloat(cs.fontSize || '13') || 13);
+                    const estW = Math.min(cr.w, Math.max(54, Math.min(210, txt.length * fontPx * 0.62 + 24)));
+                    const align = (cs.textAlign || 'left').toLowerCase();
+                    let x = cr.x;
+                    if (align === 'right' || align === 'end') {{
+                        x = cr.x + cr.w - estW;
+                    }} else if (align === 'center') {{
+                        x = cr.x + (cr.w - estW) * 0.5;
+                    }}
+                    return {{ x, y: cr.y, w: estW, h: cr.h }};
+                }}
+                try {{
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    const tr = intersectRect(clampRect(range.getBoundingClientRect()), cr);
+                    if (tr.w >= 14 && tr.w < cr.w - 20) {{
+                        const padX = 10;
+                        const padY = 5;
+                        const x0 = Math.max(cr.x, tr.x - padX);
+                        const x1 = Math.min(cr.x + cr.w, tr.x + tr.w + padX);
+                        const y0 = Math.max(cr.y, tr.y - padY);
+                        const y1 = Math.min(cr.y + cr.h, tr.y + tr.h + padY);
+                        if (x1 - x0 >= 22 && y1 - y0 >= 13) {{
+                            return {{ x: x0, y: y0, w: Math.min(220, x1 - x0), h: y1 - y0 }};
+                        }}
+                    }}
+                }} catch (_) {{}}
+                return {{ x: cr.x, y: cr.y, w: Math.min(220, cr.w), h: cr.h }};
+            }};
+
+            // Extract table cells, text boxes (<input>/<textarea>), and controls inside a destructible
+            // container so smashing the container in-game drops all its contents onto the floor.
+            const extractContainedChildren = (containerEl, parentId, containerRect) => {{
+                if (containedResults.length >= MAX_CONTAINED_TOTAL) return;
+                const acceptedBoxes = [];
+                const localItems = [];
+
+                const tryAcceptChild = (child, isControlPass) => {{
+                    if (seen.has(child) || child === containerEl) return false;
+                    if (!isVisible(child)) return false;
+                    if (child.querySelector && child.querySelector('table, [role="table"], [role="grid"]')) return false;
+
+                    let cr = intersectRect(visibleClippedRect(child), containerRect);
+                    if (cr.w < 18 || cr.h < 12) return false;
+                    if (cr.w > containerRect.w * 0.92 && cr.h > containerRect.h * 0.85) return false;
+
+                    const rawTxt = elementTextValue(child).replace(/\s+/g, ' ');
+                    if (isControlPass) {{
+                        if (cr.w < 28 && cr.h < 28 && rawTxt.length === 0) return false;
+                        const ctag = child.tagName.toLowerCase();
+                        if ((ctag === 'input' || ctag === 'textarea') && rawTxt.length === 0) {{
+                            const cs = window.getComputedStyle(child);
+                            const bw = parseFloat(cs.borderTopWidth || '0');
+                            if (bw < 1) return false;
+                        }}
+                    }} else {{
+                        if (rawTxt.length === 0) return false;
+                        // Skip tiny 1-2 digit row index cells (#, 1, 2, ...) so real data cells get slots
+                        if (cr.w < 34 && /^(#|\d{{1,2}})$/.test(rawTxt)) return false;
+                    }}
+
+                    cr = tightenWideCellRect(child, cr, rawTxt);
+                    if (cr.w < 18 || cr.h < 12 || cr.w > 240) return false;
+                    if (overlapsAcceptedChild(acceptedBoxes, cr)) return false;
+
+                    seen.add(child);
+                    acceptedBoxes.push(cr);
+
+                    const id = nextId++;
+                    const ctag = child.tagName.toLowerCase();
+                    const rawCls = (child.getAttribute('class') || '').trim();
+                    const cls = rawCls ? '.' + rawCls.split(/\s+/).slice(0, 2).join('.') : '';
+                    const label = rawTxt ? rawTxt.slice(0, 40) : null;
+
+                    localItems.push({{
+                        id,
+                        parent_id: parentId,
+                        x: cr.x,
+                        y: cr.y,
+                        w: cr.w,
+                        h: cr.h,
+                        dom_ref: `${{ctag}}${{cls}}[data-dom-parent-id="${{parentId}}"]`,
+                        label
+                    }});
+                    return true;
+                }};
+
+                // Pass 1: text boxes (<input>, <textarea>, [role="textbox"], [contenteditable]) & buttons
+                const controls = containerEl.querySelectorAll(
+                    'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [role="textbox"], [contenteditable="true"], button, [role="button"]'
+                );
+                for (const ctrl of controls) {{
+                    if (localItems.length >= MAX_CHILDREN_PER_CONTAINER || containedResults.length + localItems.length >= MAX_CONTAINED_TOTAL) break;
+                    tryAcceptChild(ctrl, true);
+                }}
+
+                // Pass 2: HTML table cells (<th>, <td>) & ARIA grid cells
+                const cells = containerEl.querySelectorAll(
+                    'th, td, [role="columnheader"], [role="gridcell"], [role="cell"]'
+                );
+                for (const cell of cells) {{
+                    if (localItems.length >= MAX_CHILDREN_PER_CONTAINER || containedResults.length + localItems.length >= MAX_CONTAINED_TOTAL) break;
+                    tryAcceptChild(cell, false);
+                }}
+
+                // Pass 3: Fallback for custom CSS-grid / div-based tables without <td> or <input>
+                if (localItems.length < 2) {{
+                    const leaves = containerEl.querySelectorAll('div, span, p, code, label');
+                    for (const leaf of leaves) {{
+                        if (localItems.length >= MAX_CHILDREN_PER_CONTAINER || containedResults.length + localItems.length >= MAX_CONTAINED_TOTAL) break;
+                        if (leaf.children.length > 0) continue;
+                        tryAcceptChild(leaf, false);
+                    }}
+                }}
+
+                for (const item of localItems) {{
+                    containedResults.push(item);
+                }}
+            }};
+
+            const pushElement = (el, mappingIdx, isBar, isControl, isDestructibleContainer) => {{
                 if (seen.has(el) || results.length >= MAX_OBJECTS) return false;
                 if (!isVisible(el)) return false;
 
-                const cr = clampRect(el.getBoundingClientRect());
+                const cr = visibleClippedRect(el);
                 const w = cr.w;
                 const h = cr.h;
                 if (isBar) {{
                     if (w < 8 || h < 8 || (w < 16 && h < 16)) return false;
                 }} else if (isControl) {{
                     // Skip tiny 16x16 icon-only clear/chevron buttons so real UI controls & cards get slots
-                    const txt = (el.innerText || '').trim();
+                    const txt = elementTextValue(el);
                     if (w < 26 && h < 22 && txt.length === 0) return false;
                     if (w < 18 || h < 14) return false;
                 }} else {{
@@ -555,7 +766,7 @@ fn capture_session_to_bundle(
                 const id = nextId++;
                 el.setAttribute('data-dom-fighter-id', String(id));
 
-                const rawText = (el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
+                const rawText = elementTextValue(el).replace(/\s+/g, ' ');
                 const label = rawText ? rawText.slice(0, 40) : null;
                 const rawCls = (el.getAttribute('class') || '').trim();
                 const cls = rawCls ? '.' + rawCls.split(/\s+/).slice(0, 2).join('.') : '';
@@ -570,6 +781,10 @@ fn capture_session_to_bundle(
                     dom_ref: `${{tag}}${{cls}}[data-dom-fighter-id="${{id}}"]`,
                     label
                 }});
+
+                if (isDestructibleContainer) {{
+                    extractContainedChildren(el, id, cr);
+                }}
                 return true;
             }};
 
@@ -585,7 +800,7 @@ fn capture_session_to_bundle(
                 }}
                 for (const el of nodes) {{
                     if (results.length >= MAX_OBJECTS) break;
-                    pushElement(el, m.index, m.is_bar, m.is_control);
+                    pushElement(el, m.index, m.is_bar, m.is_control, m.is_destructible_container);
                 }}
             }}
 
@@ -608,6 +823,7 @@ fn capture_session_to_bundle(
                 dpr,
                 floor_y: floorY,
                 elements: results,
+                contained_elements: containedResults,
                 unextracted_charts: unextractedCharts
             }};
         }})()"#
@@ -668,7 +884,10 @@ fn capture_session_to_bundle(
     let scale_x = img_w as f32 / inspection.viewport_width.max(1.0);
     let scale_y = img_h as f32 / inspection.viewport_height.max(1.0);
 
-    let mut arena_objects = Vec::with_capacity(inspection.elements.len() + 16);
+    let mut arena_objects =
+        Vec::with_capacity(inspection.elements.len() + inspection.contained_elements.len() + 16);
+    let mut container_sprites: std::collections::HashMap<u32, image::RgbaImage> =
+        std::collections::HashMap::new();
     let mut max_id = 0u32;
     for item in &inspection.elements {
         max_id = max_id.max(item.id);
@@ -699,13 +918,50 @@ fn capture_session_to_bundle(
             .save(output_dir.join(&rel_sprite))
             .with_context(|| format!("failed to write sprite {rel_sprite}"))?;
 
-        arena_objects.push(ArenaObject::from_mapping(
+        let obj = ArenaObject::from_mapping(
             item.id,
             mapping,
             Rect::new(item.x, item.y, item.w, item.h),
             Some(rel_sprite),
             Some(item.dom_ref.clone()),
             item.label.clone(),
+        );
+        if obj.is_destructible_container() {
+            container_sprites.insert(item.id, cropped.to_rgba8());
+        }
+        arena_objects.push(obj);
+    }
+
+    // Register DOM cells, text boxes (<input>), and buttons extracted inside destructible tables
+    // as UV-mapped child objects so breaking a table drops them onto the floor!
+    let parent_rects: std::collections::HashMap<u32, Rect> = arena_objects
+        .iter()
+        .filter(|o| o.is_destructible_container())
+        .map(|o| (o.id, o.rect))
+        .collect();
+    for child in &inspection.contained_elements {
+        max_id = max_id.max(child.id);
+        let Some(&prect) = parent_rects.get(&child.parent_id) else {
+            continue;
+        };
+        if prect.w < 8.0 || prect.h < 8.0 {
+            continue;
+        }
+        let u0 = ((child.x - prect.x) / prect.w).clamp(0.0, 1.0);
+        let v0 = ((child.y - prect.y) / prect.h).clamp(0.0, 1.0);
+        let u1 = ((child.x + child.w - prect.x) / prect.w).clamp(u0, 1.0);
+        let v1 = ((child.y + child.h - prect.y) / prect.h).clamp(v0, 1.0);
+        if u1 - u0 < 0.01 || v1 - v0 < 0.01 {
+            continue;
+        }
+        arena_objects.push(ArenaObject::contained_cell(
+            child.id,
+            child.parent_id,
+            Rect::new(child.x, child.y, child.w, child.h),
+            child.parent_id,
+            Rect::new(u0, v0, u1 - u0, v1 - v0),
+            Some(child.dom_ref.clone()),
+            child.label.clone(),
         ));
     }
 
@@ -794,7 +1050,7 @@ fn capture_session_to_bundle(
             .context("failed to write background.png")?;
     }
 
-    let manifest = StageManifest {
+    let mut manifest = StageManifest {
         title: inspection.title,
         source_url: inspection.url,
         viewport_width: inspection.viewport_width,
@@ -804,6 +1060,13 @@ fn capture_session_to_bundle(
         background_path: "background.png".to_string(),
         objects: arena_objects,
     };
+
+    // Fallback bitmap cell detection for canvas/virtualized tables whose DOM had no cell elements
+    manifest.populate_missing_container_cells(|cid| {
+        container_sprites
+            .get(&cid)
+            .map(|img| (img.as_raw().as_slice(), img.width(), img.height()))
+    });
 
     let manifest_json = manifest.to_json_pretty()?;
     fs::write(output_dir.join("manifest.json"), manifest_json)
@@ -1026,6 +1289,72 @@ mod tests {
             assert_eq!(got.pw, expected_w);
             assert!((got.py as i32 - expected_y as i32).abs() <= 2);
             assert!((got.ph as i32 - expected_h as i32).abs() <= 2);
+        }
+    }
+
+    #[test]
+    fn extracts_contained_cells_from_demo_and_vortex_table_sprites() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+
+        // 1. Demo dashboard table (`data_tables_08.png`: 3 cols x 4 rows = 12 cells)
+        let demo_dir = root.join("stages/demo_stage");
+        let mut demo_manifest = StageManifest::from_json_str(
+            &fs::read_to_string(demo_dir.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let demo_table_img = image::open(demo_dir.join("sprites/data_tables_08.png"))
+            .unwrap()
+            .into_rgba8();
+        let added_demo = demo_manifest.populate_missing_container_cells(|cid| {
+            (cid == 8).then(|| {
+                (
+                    demo_table_img.as_raw().as_slice(),
+                    demo_table_img.width(),
+                    demo_table_img.height(),
+                )
+            })
+        });
+        assert_eq!(
+            added_demo, 12,
+            "demo ops-table should yield all 12 cells (3 columns x 4 rows)"
+        );
+
+        // 2. Vortex Quant arena tables (`vortex_tables_45..47.png` + existing header buttons)
+        let vortex_dir = root.join("stages/vortex_arena");
+        let mut vortex_manifest = StageManifest::from_json_str(
+            &fs::read_to_string(vortex_dir.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let mut table_imgs = std::collections::HashMap::new();
+        for obj in &vortex_manifest.objects {
+            if obj.is_destructible_container() {
+                if let Some(ref rel) = obj.sprite_path {
+                    let rgba = image::open(vortex_dir.join(rel)).unwrap().into_rgba8();
+                    table_imgs.insert(obj.id, rgba);
+                }
+            }
+        }
+        let added_vortex = vortex_manifest.populate_missing_container_cells(|cid| {
+            table_imgs
+                .get(&cid)
+                .map(|img| (img.as_raw().as_slice(), img.width(), img.height()))
+        });
+        assert!(
+            added_vortex >= 20,
+            "vortex tables should extract data cells/text boxes from table sprites, got {added_vortex}"
+        );
+
+        let normalized = vortex_manifest.normalized_for_gameplay();
+        for tid in [45u32, 46u32, 47u32] {
+            let child_count = normalized
+                .objects
+                .iter()
+                .filter(|o| o.parent_id == Some(tid))
+                .count();
+            assert!(
+                child_count >= 4,
+                "vortex table #{tid} should have contained child objects ready to drop (got {child_count})"
+            );
         }
     }
 }

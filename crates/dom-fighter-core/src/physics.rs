@@ -199,7 +199,7 @@ impl DomPhysicsWorld {
         // 2. Static DOM platforms & destructible HazardProp tables
         let mut static_object_bodies = BTreeMap::new();
         for obj in objects {
-            if obj.intact && !obj.dislodged && obj.data.physics.solid {
+            if obj.intact && !obj.dislodged && !obj.locked_in_parent && obj.data.physics.solid {
                 if let Some(bid) = Self::create_static_dom_body(
                     &mut world,
                     obj,
@@ -295,14 +295,15 @@ impl DomPhysicsWorld {
             return None;
         }
 
-        let is_full_table =
-            obj.data.role == ObjectRole::HazardProp && r.w < viewport_width * 0.65;
+        let is_full_blocking_table = obj.data.role == ObjectRole::HazardProp
+            && !obj.data.physics.melee_only
+            && r.w < viewport_width * 0.65;
 
-        let collider_rect = if is_full_table {
+        let collider_rect = if is_full_blocking_table {
             r
         } else {
             // Top-rail shelf collider so fragments and dislodged UI props stack along the
-            // glowing platform ledge without trapping smaller elements inside large background cards!
+            // glowing platform ledge without blocking thrown projectiles or trapping floor props!
             Rect::new(r.x, r.y, r.w, r.h.clamp(6.0, 11.0))
         };
 
@@ -318,7 +319,7 @@ impl DomPhysicsWorld {
         let mut sd = default_shape_def();
         sd.material.friction = 0.58;
         sd.material.restitution = 0.22;
-        if obj.data.role == ObjectRole::HazardProp {
+        if obj.data.role == ObjectRole::HazardProp && !obj.data.physics.melee_only {
             sd.filter = Filter {
                 category_bits: CAT_HAZARD_TABLE,
                 mask_bits: CAT_LOOSE_PROP | CAT_THROWN_PROP | CAT_FRAGMENT,
@@ -722,31 +723,48 @@ impl DomPhysicsWorld {
     ) -> Vec<u32> {
         let mut swatted_props = Vec::new();
         let expanded = hitbox_px.expand(8.0);
+        let hit_center = hitbox_px.center();
 
-        let loose_ids: Vec<(u32, BodyId, Vec2)> = self
+        let mut matching_loose: Vec<(u32, BodyId, f32)> = self
             .loose_prop_bodies
             .iter()
-            .map(|(&oid, &(bid, _, sz))| (oid, bid, sz))
+            .filter_map(|(&oid, &(bid, _, sz))| {
+                let pose = self.read_pose(bid)?;
+                let (sin_a, cos_a) = pose.rotation.sin_cos();
+                let aabb_w = sz.x * cos_a.abs() + sz.y * sin_a.abs();
+                let aabb_h = sz.x * sin_a.abs() + sz.y * cos_a.abs();
+                let prop_rect = Rect::new(
+                    pose.pos_px.x - aabb_w * 0.5,
+                    pose.pos_px.y - aabb_h * 0.5,
+                    aabb_w,
+                    aabb_h,
+                );
+                if prop_rect.intersects(expanded) {
+                    Some((oid, bid, (pose.pos_px - hit_center).length_sq()))
+                } else {
+                    None
+                }
+            })
             .collect();
 
-        for (oid, bid, sz) in loose_ids {
-            let Some(pose) = self.read_pose(bid) else {
-                continue;
-            };
-            let (sin_a, cos_a) = pose.rotation.sin_cos();
-            let aabb_w = sz.x * cos_a.abs() + sz.y * sin_a.abs();
-            let aabb_h = sz.x * sin_a.abs() + sz.y * cos_a.abs();
-            let prop_rect = Rect::new(
-                pose.pos_px.x - aabb_w * 0.5,
-                pose.pos_px.y - aabb_h * 0.5,
-                aabb_w,
-                aabb_h,
-            );
-            if prop_rect.intersects(expanded) {
-                body_set_awake(&mut self.world, bid, true);
+        // Cap high-speed damaging launches per swing to 2 props so swatting a large pile of
+        // dropped table cells fires 1-2 crisp projectiles while jostling the rest of the heap.
+        matching_loose.sort_by(|a, b| a.2.total_cmp(&b.2));
+        for (idx, (oid, bid, _)) in matching_loose.into_iter().enumerate() {
+            body_set_awake(&mut self.world, bid, true);
+            if idx < 2 {
                 body_set_linear_velocity(&mut self.world, bid, px_to_b2(launch_vel_px));
                 body_set_angular_velocity(&mut self.world, bid, spin_dir * 9.5);
                 swatted_props.push(oid);
+            } else {
+                let jostle = Vec2::new(launch_vel_px.x * 0.18, -95.0);
+                let mass = body_get_mass(&self.world, bid).max(0.05);
+                body_apply_linear_impulse_to_center(
+                    &mut self.world,
+                    bid,
+                    px_to_b2(jostle * (mass * 0.45)),
+                    true,
+                );
             }
         }
 

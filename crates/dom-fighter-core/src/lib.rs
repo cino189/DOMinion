@@ -19,7 +19,6 @@ pub use sim::{DomFragment, MatchState, RoundPhase, FIXED_DT, FIXED_HZ};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{ObjectInteractions, ObjectPhysics};
 
     fn sample_manifest() -> StageManifest {
         let cfg = MappingConfig::default_heuristic();
@@ -52,17 +51,14 @@ mod tests {
                     None,
                     Some("Q4 Bar".to_string()),
                 ),
-                ArenaObject {
-                    id: 3,
-                    mapping_id: "data-tables".to_string(),
-                    role: ObjectRole::HazardProp,
-                    rect: Rect::new(620.0, 540.0, 260.0, 110.0),
-                    sprite_path: Some("sprites/table_01.png".to_string()),
-                    dom_selector_ref: None,
-                    label: Some("Invoices".to_string()),
-                    physics: ObjectPhysics::from(&table_mapping.physics),
-                    interactions: ObjectInteractions::from(&table_mapping.interactions),
-                },
+                ArenaObject::from_mapping(
+                    3,
+                    table_mapping,
+                    Rect::new(620.0, 540.0, 260.0, 110.0),
+                    Some("sprites/table_01.png".to_string()),
+                    None,
+                    Some("Invoices".to_string()),
+                ),
             ],
         }
     }
@@ -1066,6 +1062,300 @@ mod tests {
         assert!(
             kicked_max_speed > 120.0,
             "kinematic fighter capsule dash should physically kick Box2D shards (got {kicked_max_speed})"
+        );
+    }
+
+    #[test]
+    fn destructible_table_ignores_thrown_projectiles_and_only_breaks_from_melee() {
+        let cfg = MappingConfig::default_heuristic();
+        let button_mapping = &cfg.mappings[3];
+        let table_mapping = &cfg.mappings[4];
+
+        let manifest = StageManifest {
+            title: "Melee-Only Table Test".to_string(),
+            source_url: "https://acme.example/table".to_string(),
+            viewport_width: 1280.0,
+            viewport_height: 720.0,
+            device_pixel_ratio: 1.0,
+            floor_y: 660.0,
+            background_path: "background.png".to_string(),
+            objects: vec![
+                ArenaObject::from_mapping(
+                    1,
+                    button_mapping,
+                    Rect::new(280.0, 600.0, 80.0, 32.0),
+                    None,
+                    None,
+                    Some("Submit".to_string()),
+                ),
+                // Tall destructible table directly between P1 (x=290) and P2 (x=940)
+                ArenaObject::from_mapping(
+                    2,
+                    table_mapping,
+                    Rect::new(490.0, 480.0, 300.0, 175.0),
+                    None,
+                    None,
+                    Some("Reconciliation Table".to_string()),
+                ),
+            ],
+        };
+
+        let mut state = MatchState::new(
+            manifest,
+            Department::Engineering,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(290.0, floor_y);
+        state.fighters[1].pos = Vec2::new(920.0, floor_y);
+
+        let table_max_hp = state.objects[1].hp;
+        let p2_hp_before = state.fighters[1].hp;
+
+        // P1 grabs button #1 and fires a flat full-charge throw straight through table #2 at P2!
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        assert_eq!(state.fighters[0].held_prop_id(), Some(1));
+        state.tick(RawInput::default(), RawInput::default());
+
+        let flat_aim = RawInput {
+            grab: true,
+            stick_x: 124,
+            stick_y: 26,
+            ..Default::default()
+        };
+        for _ in 0..=crate::fighter::MAX_THROW_CHARGE_FRAMES + 1 {
+            state.tick(flat_aim, RawInput::default());
+            if !state.projectiles.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(state.projectiles.len(), 1);
+
+        for _ in 0..60 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+
+        // Table #2 was NOT damaged or hit by the projectile, and P2 behind the table took the hit!
+        assert!(state.objects[1].intact);
+        assert_eq!(
+            state.objects[1].hp, table_max_hp,
+            "thrown projectiles must pass through destructible tables without damaging them"
+        );
+        assert!(
+            state.fighters[1].hp < p2_hp_before,
+            "thrown projectile must not be intercepted by the destructible table"
+        );
+
+        // Standing on top of table #2 and using Light melee punches damages and breaks it!
+        state.fighters[0].pos = Vec2::new(620.0, 480.0);
+        state.fighters[0].grounded = true;
+        state.fighters[0].standing_on_object = Some(2);
+        for _ in 0..6 {
+            if !state.objects[1].intact {
+                break;
+            }
+            state.tick(
+                RawInput {
+                    light: true,
+                    ..Default::default()
+                },
+                RawInput::default(),
+            );
+            for _ in 0..20 {
+                state.tick(RawInput::default(), RawInput::default());
+            }
+        }
+        assert!(
+            !state.objects[1].intact,
+            "melee Light attacks should destroy the destructible table"
+        );
+    }
+
+    #[test]
+    fn broken_table_drops_contained_cells_into_persistent_floor_pile_for_players_to_use() {
+        let cfg = MappingConfig::default_heuristic();
+        let button_mapping = &cfg.mappings[3];
+        let table_mapping = &cfg.mappings[4];
+
+        let table_rect = Rect::new(480.0, 430.0, 300.0, 130.0);
+        let mut objects = vec![
+            ArenaObject::from_mapping(
+                10,
+                table_mapping,
+                table_rect,
+                Some("sprites/table_10.png".to_string()),
+                None,
+                Some("Allocation Grid".to_string()),
+            ),
+            // An existing mapped button physically inside the table (auto-parented!)
+            ArenaObject::from_mapping(
+                11,
+                button_mapping,
+                Rect::new(500.0, 442.0, 84.0, 24.0),
+                None,
+                None,
+                Some("Department".to_string()),
+            ),
+        ];
+        // Plus 5 contained text-box / table cells inside table #10
+        for i in 0..5u32 {
+            let col = (i % 3) as f32;
+            let row = (i / 3) as f32;
+            let cx = 500.0 + col * 92.0;
+            let cy = 478.0 + row * 34.0;
+            objects.push(ArenaObject::contained_cell(
+                100 + i,
+                10,
+                Rect::new(cx, cy, 78.0, 24.0),
+                10,
+                Rect::new(0.1 * col, 0.3 + 0.25 * row, 0.25, 0.2),
+                None,
+                Some(format!("Cell #{i}")),
+            ));
+        }
+
+        let manifest = StageManifest {
+            title: "Table Drop Pile Test".to_string(),
+            source_url: "https://acme.example/grid".to_string(),
+            viewport_width: 1280.0,
+            viewport_height: 720.0,
+            device_pixel_ratio: 1.0,
+            floor_y: 660.0,
+            background_path: "background.png".to_string(),
+            objects,
+        };
+
+        let mut state = MatchState::new(
+            manifest,
+            Department::Engineering,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+
+        // All 6 contained items (auto-parented button #11 + cells 100..=104) start locked inside table #10
+        let child_ids: Vec<u32> = state
+            .objects
+            .iter()
+            .filter(|o| o.data.parent_id == Some(10))
+            .map(|o| o.data.id)
+            .collect();
+        assert_eq!(child_ids.len(), 6);
+        assert!(state
+            .objects
+            .iter()
+            .filter(|o| o.data.parent_id == Some(10))
+            .all(|o| o.locked_in_parent && !o.dislodged));
+
+        // Pressing Grab next to the intact table cannot rip locked cells out prematurely
+        state.fighters[0].pos = Vec2::new(515.0, 500.0);
+        state.fighters[0].grounded = false;
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        assert!(state.fighters[0].held_prop.is_none());
+
+        // Stand on the table ledge and smash it with two Heavy melee attacks!
+        state.fighters[0].pos = Vec2::new(580.0, table_rect.top());
+        state.fighters[0].grounded = true;
+        state.fighters[0].standing_on_object = Some(10);
+        state.fighters[1].pos = Vec2::new(1060.0, floor_y);
+
+        for _ in 0..2 {
+            state.tick(
+                RawInput {
+                    heavy: true,
+                    ..Default::default()
+                },
+                RawInput::default(),
+            );
+            for _ in 0..32 {
+                state.tick(RawInput::default(), RawInput::default());
+            }
+        }
+        assert!(!state.objects[0].intact, "table #10 must be destroyed");
+
+        // Run 250 more ticks (>4s, longer than any fragment TTL!) to verify the dropped objects
+        // do NOT disappear and settle into a physical pile on the floor.
+        for _ in 0..250 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+
+        let dropped_children: Vec<_> = state
+            .objects
+            .iter()
+            .filter(|o| o.data.parent_id == Some(10))
+            .collect();
+        assert_eq!(dropped_children.len(), 6);
+        for child in &dropped_children {
+            assert!(
+                child.intact && child.dislodged && !child.locked_in_parent,
+                "dropped cell {} disappeared or failed to dislodge",
+                child.data.id
+            );
+            assert!(
+                child.dynamic_pos.y > 580.0 && child.dynamic_pos.y <= floor_y + 2.0,
+                "dropped cell {} should settle near floor_y={floor_y}, got y={}",
+                child.data.id,
+                child.dynamic_pos.y
+            );
+            assert!(
+                child.dynamic_vel.length() < 35.0,
+                "pile should come to rest on the floor"
+            );
+        }
+
+        // Walk P1 up to the floor pile, pick up a dropped cell, and throw it into P2!
+        let pile_x = dropped_children[0].dynamic_pos.x;
+        state.fighters[0].pos = Vec2::new(pile_x, floor_y);
+        state.fighters[0].status = FighterStatus::Idle;
+        state.fighters[1].pos = Vec2::new((pile_x + 300.0).min(1180.0), floor_y);
+        let p2_hp_before = state.fighters[1].hp;
+
+        state.tick(
+            RawInput {
+                grab: true,
+                ..Default::default()
+            },
+            RawInput::default(),
+        );
+        let picked_id = state.fighters[0]
+            .held_prop_id()
+            .expect("player should pick up a dropped cell from the floor pile");
+        assert!(child_ids.contains(&picked_id));
+
+        state.tick(RawInput::default(), RawInput::default());
+        let throw_aim = RawInput {
+            grab: true,
+            stick_x: 127,
+            stick_y: 16,
+            ..Default::default()
+        };
+        for _ in 0..24 {
+            state.tick(throw_aim, RawInput::default());
+        }
+        state.tick(RawInput::default(), RawInput::default());
+        assert_eq!(state.projectiles.len(), 1);
+
+        for _ in 0..45 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(
+            state.fighters[1].hp < p2_hp_before,
+            "thrown table cell from the floor pile should hit and damage P2"
         );
     }
 }

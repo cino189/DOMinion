@@ -143,6 +143,7 @@ impl AiController {
             let body = me.body_rect().expand(40.0);
             let near_ammo = objects.iter().any(|o| {
                 o.intact
+                    && !o.locked_in_parent
                     && (o.data.role == ObjectRole::ProjectileAmmo || o.data.physics.detach_on_grab)
                     && o.world_rect().intersects(body)
             });

@@ -35,7 +35,25 @@ fn demo_manifest() -> StageManifest {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../stages/demo_stage/manifest.json");
     let json = std::fs::read_to_string(path).expect("demo_stage manifest exists");
-    StageManifest::from_json_str(&json).expect("valid manifest")
+    let mut manifest = StageManifest::from_json_str(&json).expect("valid manifest");
+    // Add contained cells inside table #8 so the soak test exercises smashing tables,
+    // dropping floor piles of cells, swatting them, and picking them up to throw!
+    for i in 0..12u32 {
+        let col = (i % 3) as f32;
+        let row = (i / 3) as f32;
+        manifest
+            .objects
+            .push(dom_fighter_core::ArenaObject::contained_cell(
+                100 + i,
+                8,
+                dom_fighter_core::Rect::new(515.0 + col * 108.0, 532.0 + row * 28.0, 96.0, 22.0),
+                8,
+                dom_fighter_core::Rect::new(col / 3.0, row / 4.0, 1.0 / 3.0, 0.25),
+                None,
+                Some(format!("Cell {i}")),
+            ));
+    }
+    manifest
 }
 
 #[test]

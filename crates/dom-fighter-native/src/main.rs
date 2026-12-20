@@ -5,7 +5,7 @@ mod render;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use dom_fighter_capture::{run_capture, CaptureArgs};
-use dom_fighter_core::{Department, MatchState, RawInput, StageManifest, FIXED_DT};
+use dom_fighter_core::{Department, MatchState, RawInput, Rect as CoreRect, StageManifest, FIXED_DT};
 use egui::{ColorImage, Context as EguiContext, Key, TextureOptions};
 use image::{imageops::FilterType, DynamicImage};
 use gamepad::Gamepads;
@@ -105,6 +105,7 @@ fn color_image_fitted(img: DynamicImage, max_side: usize) -> ColorImage {
 struct PendingStageImages {
     bg_image: Option<DynamicImage>,
     raw_sprites: Vec<(u32, DynamicImage)>,
+    object_sub_uvs: HashMap<u32, (u32, CoreRect)>,
 }
 
 fn launch_native_game(args: PlayArgs) -> Result<()> {
@@ -116,7 +117,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
             args.stage_bundle.display()
         )
     })?;
-    let manifest =
+    let mut manifest =
         StageManifest::from_json_str(&raw_manifest).context("invalid stage manifest.json")?;
 
     let p1_dept = Department::from_slug(&args.p1).unwrap_or(Department::Engineering);
@@ -126,12 +127,34 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
     let bg_image = load_dynamic_image(&bg_path).ok();
 
     let mut raw_sprites: Vec<(u32, DynamicImage)> = Vec::new();
+    let mut container_rgba: HashMap<u32, image::RgbaImage> = HashMap::new();
     for obj in &manifest.objects {
         if let Some(ref rel) = obj.sprite_path {
             let full = args.stage_bundle.join(rel);
             if let Ok(img) = load_dynamic_image(&full) {
+                if obj.is_destructible_container() {
+                    container_rgba.insert(obj.id, img.to_rgba8());
+                }
                 raw_sprites.push((obj.id, img));
             }
+        }
+    }
+
+    // Backfill UV-cropped table cells / text boxes for pre-existing stage bundles or canvas tables
+    manifest.populate_missing_container_cells(|cid| {
+        container_rgba
+            .get(&cid)
+            .map(|rgba| (rgba.as_raw().as_slice(), rgba.width(), rgba.height()))
+    });
+
+    let mut object_sub_uvs: HashMap<u32, (u32, CoreRect)> = HashMap::new();
+    for obj in &manifest.objects {
+        if obj.sprite_source_id.is_some() || obj.sprite_uv.is_some() {
+            let src_id = obj.sprite_source_id.unwrap_or(obj.id);
+            let uv = obj
+                .sprite_uv
+                .unwrap_or_else(|| CoreRect::new(0.0, 0.0, 1.0, 1.0));
+            object_sub_uvs.insert(obj.id, (src_id, uv));
         }
     }
 
@@ -151,6 +174,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
     let pending_images = PendingStageImages {
         bg_image,
         raw_sprites,
+        object_sub_uvs,
     };
 
     eframe::run_native(
@@ -166,6 +190,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
                 textures: StageTextures {
                     background: None,
                     object_sprites: HashMap::new(),
+                    object_sub_uvs: HashMap::new(),
                     fighters: None,
                 },
                 debug_hitboxes,
@@ -200,6 +225,7 @@ fn upload_textures(ctx: &EguiContext, pending: PendingStageImages) -> StageTextu
     StageTextures {
         background,
         object_sprites,
+        object_sub_uvs: pending.object_sub_uvs,
         fighters,
     }
 }

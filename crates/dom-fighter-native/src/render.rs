@@ -17,7 +17,19 @@ use std::f32::consts::FRAC_PI_2;
 pub struct StageTextures {
     pub background: Option<TextureHandle>,
     pub object_sprites: HashMap<u32, TextureHandle>,
+    pub object_sub_uvs: HashMap<u32, (u32, CoreRect)>,
     pub fighters: Option<FighterSprites>,
+}
+
+impl StageTextures {
+    pub fn sprite_for(&self, object_id: u32) -> Option<(egui::TextureId, CoreRect)> {
+        if let Some(&(src_id, uv)) = self.object_sub_uvs.get(&object_id) {
+            let tex = self.object_sprites.get(&src_id)?;
+            return Some((tex.id(), uv));
+        }
+        let tex = self.object_sprites.get(&object_id)?;
+        Some((tex.id(), CoreRect::new(0.0, 0.0, 1.0, 1.0)))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -120,8 +132,11 @@ pub fn draw_match(
 
     // 2. Cropped Static DOM Elements (Platforms, attached ProjectileAmmo, HazardProps) & Ghost Slots
     for obj in &state.objects {
+        if obj.locked_in_parent {
+            continue;
+        }
         let orig_screen_r = tf.rect(obj.original_rect());
-        if !obj.intact || obj.dislodged {
+        if (!obj.intact || obj.dislodged) && obj.data.parent_id.is_none() {
             // Ghost DOM slot showing where an element was ripped out, dislodged, or smashed!
             painter.rect(
                 orig_screen_r,
@@ -134,7 +149,7 @@ pub fn draw_match(
 
         if obj.intact && !obj.dislodged {
             let screen_r = tf.rect(obj.world_rect());
-            if let Some(tex) = textures.object_sprites.get(&obj.data.id) {
+            if let Some((tex_id, uv)) = textures.sprite_for(obj.data.id) {
                 let tint = if obj.data.role == ObjectRole::HazardProp
                     && obj.hp < obj.data.physics.max_hp
                 {
@@ -145,9 +160,12 @@ pub fn draw_match(
                     Color32::WHITE
                 };
                 painter.image(
-                    tex.id(),
+                    tex_id,
                     screen_r,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Rect::from_min_max(
+                        Pos2::new(uv.x, uv.y),
+                        Pos2::new((uv.x + uv.w).min(1.0), (uv.y + uv.h).min(1.0)),
+                    ),
                     tint,
                 );
             } else {
@@ -287,7 +305,6 @@ pub fn draw_match(
     }
 
     // 4b. Dislodged Box2D Rigid-Body DOM Elements (tumbling, stacked, grabbable & swattable!)
-    let full_uv = CoreRect::new(0.0, 0.0, 1.0, 1.0);
     for obj in &state.objects {
         if !obj.intact || !obj.dislodged {
             continue;
@@ -304,13 +321,13 @@ pub fn draw_match(
         } else {
             Some(Color32::from_rgba_unmultiplied(145, 230, 255, 155))
         };
-        if let Some(tex) = textures.object_sprites.get(&obj.data.id) {
+        if let Some((tex_id, uv)) = textures.sprite_for(obj.data.id) {
             draw_rotated_uv_quad(
                 painter,
-                tex.id(),
+                tex_id,
                 center,
                 draw_size,
-                full_uv,
+                uv,
                 obj.rotation,
                 Color32::WHITE,
                 rim,
@@ -791,7 +808,6 @@ fn draw_held_prop(
     aura_col: Color32,
     textures: &StageTextures,
 ) {
-    let full_uv = CoreRect::new(0.0, 0.0, 1.0, 1.0);
     match prop.kind {
         HeldPropKind::MeleeBar => {
             let raw_w = prop.size.x.max(1.0);
@@ -867,13 +883,13 @@ fn draw_held_prop(
                 );
             }
 
-            if let Some(tex) = textures.object_sprites.get(&prop.object_id) {
+            if let Some((tex_id, uv)) = textures.sprite_for(prop.object_id) {
                 draw_rotated_uv_quad(
                     painter,
-                    tex.id(),
+                    tex_id,
                     bat_center,
                     quad_size,
-                    full_uv,
+                    uv,
                     quad_angle,
                     Color32::WHITE,
                     Some(Color32::from_rgba_unmultiplied(255, 255, 255, 210)),
@@ -896,13 +912,13 @@ fn draw_held_prop(
             let w = (h * aspect).clamp(36.0 * s, 74.0 * s);
             let center = Pos2::new(head_center.x - dir * 4.0 * s, head_center.y - 30.0 * s);
             let angle = -dir * 0.10;
-            if let Some(tex) = textures.object_sprites.get(&prop.object_id) {
+            if let Some((tex_id, uv)) = textures.sprite_for(prop.object_id) {
                 draw_rotated_uv_quad(
                     painter,
-                    tex.id(),
+                    tex_id,
                     center,
                     Vec2::new(w, h),
-                    full_uv,
+                    uv,
                     angle,
                     Color32::WHITE,
                     Some(Color32::WHITE),
@@ -958,14 +974,13 @@ fn draw_projectile(
                     }
                 }
             }
-            let full_uv = CoreRect::new(0.0, 0.0, 1.0, 1.0);
-            if let Some(tex) = textures.object_sprites.get(object_id) {
+            if let Some((tex_id, uv)) = textures.sprite_for(*object_id) {
                 draw_rotated_uv_quad(
                     painter,
-                    tex.id(),
+                    tex_id,
                     center,
                     draw_size,
-                    full_uv,
+                    uv,
                     proj.rotation,
                     Color32::WHITE,
                     None,
@@ -1003,13 +1018,19 @@ fn draw_dom_fragment(
     let tint = Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
     let rim = Color32::from_rgba_unmultiplied(210, 238, 255, (145.0 * fade) as u8);
 
-    if let Some(tex) = textures.object_sprites.get(&frag.object_id) {
+    if let Some((tex_id, base_uv)) = textures.sprite_for(frag.object_id) {
+        let composed_uv = CoreRect::new(
+            base_uv.x + frag.uv_rect.x * base_uv.w,
+            base_uv.y + frag.uv_rect.y * base_uv.h,
+            frag.uv_rect.w * base_uv.w,
+            frag.uv_rect.h * base_uv.h,
+        );
         draw_rotated_uv_quad(
             painter,
-            tex.id(),
+            tex_id,
             center,
             size,
-            frag.uv_rect,
+            composed_uv,
             frag.rotation,
             tint,
             Some(rim),

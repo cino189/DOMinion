@@ -74,6 +74,8 @@
         "solid": true,
         "oneWayTop": true,
         "destructible": true,
+        "meleeOnly": true,
+        "dropContentsOnBreak": true,
         "hp": 120,
         "shatterOnBreak": true
       },
