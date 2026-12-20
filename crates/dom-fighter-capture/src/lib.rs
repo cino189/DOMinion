@@ -735,6 +735,17 @@ fn capture_session_to_bundle(
                 const cr = visibleClippedRect(el);
                 const w = cr.w;
                 const h = cr.h;
+                const tag = el.tagName.toLowerCase();
+                // Breakable pictures: <img>/<picture> mapped as destructible containers shatter into
+                // pieces cut from their own pixels (see `detect_image_pieces_from_rgba`).
+                const isImage = isDestructibleContainer && (tag === 'img' || tag === 'picture');
+                if (isImage) {{
+                    if (w < 64 || h < 48) return false;
+                    // Skip pictures already inside a captured card, logo, or video tile.
+                    if (el.parentElement && el.parentElement.closest('[data-dom-fighter-id]')) return false;
+                    const imgEl = tag === 'img' ? el : el.querySelector('img');
+                    if (imgEl && (!imgEl.complete || imgEl.naturalWidth === 0)) return false;
+                }}
                 if (isBar) {{
                     if (w < 8 || h < 8 || (w < 16 && h < 16)) return false;
                 }} else if (isControl) {{
@@ -748,9 +759,8 @@ fn capture_session_to_bundle(
 
                 // Never capture giant root wrappers, table wrappers, or chart wrapper panels as single cards!
                 if (w > vw * 0.94 && h > vh * 0.80) return false;
-                const tag = el.tagName.toLowerCase();
                 const isTableLike = tag === 'table' || el.getAttribute('role') === 'table' || el.getAttribute('role') === 'grid';
-                if (!isBar && !isTableLike) {{
+                if (!isBar && !isTableLike && !isImage) {{
                     if (el.querySelector('table, [role="table"], [role="grid"]')) return false;
                     if (tag !== 'svg' && tag !== 'canvas' && hasLargeChartDescendant(el)) return false;
                     if (w > vw * 0.34 && h > vh * 0.24) return false;
@@ -1229,7 +1239,17 @@ mod tests {
         let default_cfg =
             load_mapping_config(Some(&root.join("configs/default.json"))).expect("default.json");
 
-        assert_eq!(default_cfg.mappings.len(), 4);
+        assert_eq!(default_cfg.mappings.len(), 5);
+        let images = default_cfg
+            .mappings
+            .iter()
+            .find(|m| m.id == "images")
+            .expect("images mapping");
+        assert!(images.physics.destructible && images.physics.drop_contents_on_break);
+
+        let onestream_cfg = load_mapping_config(Some(&root.join("configs/onestream.json")))
+            .expect("onestream.json");
+        assert!(onestream_cfg.mappings.iter().any(|m| m.id == "onestream-images"));
     }
 
     #[test]

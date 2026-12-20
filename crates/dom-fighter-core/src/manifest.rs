@@ -200,6 +200,51 @@ impl ArenaObject {
         }
     }
 
+    /// Creates a throwable shard of a smashed picture (an icon, figure, or tile of a photo),
+    /// UV-mapped onto the image sprite and held inside it until the image breaks.
+    pub fn image_piece(
+        id: u32,
+        parent_id: u32,
+        rect: Rect,
+        sprite_uv: Rect,
+        piece_index: usize,
+    ) -> Self {
+        let mut piece = Self::contained_cell(
+            id,
+            parent_id,
+            rect,
+            parent_id,
+            sprite_uv,
+            Some(format!(
+                "img[data-dom-fighter-id=\"{parent_id}\"] > piece[data-piece-index=\"{piece_index}\"]"
+            )),
+            None,
+        );
+        piece.mapping_id = "image-pieces".to_string();
+        piece.interactions.grab_action = "rip_piece".to_string();
+        piece.physics.mass = 1.0;
+        piece
+    }
+
+    /// True for a destructible `<img>`/`<picture>` (or an image mapping), which breaks into
+    /// pieces cut from its own pixels instead of table cells.
+    pub fn is_image_container(&self) -> bool {
+        if !self.is_destructible_container() || !self.physics.drop_contents_on_break {
+            return false;
+        }
+        let tag = self
+            .dom_selector_ref
+            .as_deref()
+            .map(|r| {
+                r.split(['.', '[', ' ', '>', ':', '#'])
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+            })
+            .unwrap_or_default();
+        tag == "img" || tag == "picture" || self.mapping_id.to_ascii_lowercase().contains("image")
+    }
+
     pub fn is_destructible_container(&self) -> bool {
         self.parent_id.is_none()
             && (self.role == ObjectRole::HazardProp
@@ -374,6 +419,7 @@ impl StageManifest {
         F: FnMut(u32) -> Option<(&'a [u8], u32, u32)>,
     {
         const MAX_CELLS_PER_CONTAINER: usize = 28;
+        const MAX_PIECES_PER_IMAGE: usize = 16;
 
         let mut next_id = self
             .objects
@@ -388,6 +434,13 @@ impl StageManifest {
             .iter()
             .filter(|o| o.is_destructible_container() && o.physics.drop_contents_on_break)
             .map(|o| (o.id, o.rect))
+            .collect();
+
+        let image_containers: Vec<u32> = self
+            .objects
+            .iter()
+            .filter(|o| o.is_image_container())
+            .map(|o| o.id)
             .collect();
 
         let mut synthesized = Vec::new();
@@ -431,6 +484,31 @@ impl StageManifest {
                 if other_id != cid && other_rect.y > crect.y + 24.0 && crect.intersects(other_rect) {
                     excluded_rects.push(other_rect);
                 }
+            }
+
+            if image_containers.contains(&cid) {
+                // Pictures and illustrations have no cells: split them into their visible shapes
+                // (icons, badges, figures), or into tiles when nothing stands out.
+                let pieces = detect_image_pieces_from_rgba(
+                    rgba,
+                    img_w,
+                    img_h,
+                    crect,
+                    &excluded_rects,
+                    MAX_PIECES_PER_IMAGE,
+                );
+                for (piece_idx, (piece_rect, uv_rect)) in pieces.into_iter().enumerate() {
+                    let id = next_id;
+                    next_id = next_id.saturating_add(1);
+                    synthesized.push(ArenaObject::image_piece(
+                        id,
+                        cid,
+                        piece_rect,
+                        uv_rect,
+                        piece_idx + 1,
+                    ));
+                }
+                continue;
             }
 
             let detected = detect_table_cells_from_rgba(
@@ -722,4 +800,383 @@ pub fn detect_table_cells_from_rgba(
     }
 
     candidates
+}
+
+/// Splits a picture sprite into throwable pieces. Illustrations on a flat backdrop (icon hubs,
+/// diagrams, badges) yield one piece per distinct shape found by connected-component analysis
+/// against the backdrop color. Photos, or images where no shapes stand out, are cut into a grid
+/// of tiles instead, so every image can be smashed into something to throw.
+///
+/// Returns `(css_rect, uv_rect)` pairs, like [`detect_table_cells_from_rgba`].
+pub fn detect_image_pieces_from_rgba(
+    rgba: &[u8],
+    img_w: u32,
+    img_h: u32,
+    image_rect: Rect,
+    excluded_rects: &[Rect],
+    max_pieces: usize,
+) -> Vec<(Rect, Rect)> {
+    let expected_bytes = (img_w as usize).saturating_mul(img_h as usize).saturating_mul(4);
+    if max_pieces == 0
+        || img_w < 16
+        || img_h < 16
+        || rgba.len() < expected_bytes
+        || !(image_rect.w >= 32.0 && image_rect.h >= 24.0)
+    {
+        return Vec::new();
+    }
+
+    let shapes = detect_image_shapes(rgba, img_w, img_h, image_rect, excluded_rects, max_pieces);
+    if shapes.len() >= 2 {
+        return shapes;
+    }
+    tile_image_pieces(image_rect, excluded_rects, max_pieces)
+}
+
+fn overlaps_any(rect: Rect, others: &[Rect], frac: f32) -> bool {
+    others.iter().any(|o| {
+        rect.intersection(*o).is_some_and(|inter| {
+            let smaller = (rect.w * rect.h).min(o.w * o.h).max(1.0);
+            inter.w * inter.h > frac * smaller
+        })
+    })
+}
+
+fn detect_image_shapes(
+    rgba: &[u8],
+    img_w: u32,
+    img_h: u32,
+    image_rect: Rect,
+    excluded_rects: &[Rect],
+    max_pieces: usize,
+) -> Vec<(Rect, Rect)> {
+    const FG_DIFF: i32 = 45;
+    const MIN_SIDE_CSS: f32 = 18.0;
+    const MAX_SIDE_CSS: f32 = 260.0;
+    const PAD_CSS: f32 = 3.0;
+
+    let scale_x = img_w as f32 / image_rect.w;
+    let scale_y = img_h as f32 / image_rect.h;
+    let px_at = |x: u32, y: u32| -> [u8; 4] {
+        let off = ((y as usize) * (img_w as usize) + (x as usize)) * 4;
+        [rgba[off], rgba[off + 1], rgba[off + 2], rgba[off + 3]]
+    };
+
+    // 1. Backdrop color = per-channel median of the border pixels.
+    let mut border: Vec<[u8; 4]> = Vec::with_capacity(2 * (img_w + img_h) as usize);
+    for x in 0..img_w {
+        border.push(px_at(x, 0));
+        border.push(px_at(x, img_h - 1));
+    }
+    for y in 0..img_h {
+        border.push(px_at(0, y));
+        border.push(px_at(img_w - 1, y));
+    }
+    let mut bg = [0u8; 3];
+    for (c, slot) in bg.iter_mut().enumerate() {
+        let mut ch: Vec<u8> = border.iter().map(|p| p[c]).collect();
+        ch.sort_unstable();
+        *slot = ch[ch.len() / 2];
+    }
+
+    // 2. Coarse foreground grid (~4 CSS px per cell) to merge anti-aliased edges and ignore noise.
+    let cell = ((4.0 * scale_x).round() as u32).max(2);
+    let gw = (img_w / cell) as usize;
+    let gh = (img_h / cell) as usize;
+    if gw < 4 || gh < 4 {
+        return Vec::new();
+    }
+    let mut fg = vec![false; gw * gh];
+    let min_count = (cell * cell).div_ceil(3);
+    for gy in 0..gh {
+        for gx in 0..gw {
+            let mut count = 0u32;
+            for yy in (gy as u32 * cell)..(gy as u32 * cell + cell) {
+                for xx in (gx as u32 * cell)..(gx as u32 * cell + cell) {
+                    let p = px_at(xx, yy);
+                    if p[3] < 80 {
+                        continue;
+                    }
+                    let diff = (p[0] as i32 - bg[0] as i32).abs()
+                        + (p[1] as i32 - bg[1] as i32).abs()
+                        + (p[2] as i32 - bg[2] as i32).abs();
+                    if diff >= FG_DIFF {
+                        count += 1;
+                    }
+                }
+            }
+            fg[gy * gw + gx] = count >= min_count;
+        }
+    }
+
+    // A busy picture (photo, screenshot) has no single backdrop: let the caller tile it.
+    let fg_cells = fg.iter().filter(|&&f| f).count();
+    if fg_cells * 100 > gw * gh * 45 {
+        return Vec::new();
+    }
+
+    // 3. Connected components (4-neighbour flood fill).
+    let mut label = vec![false; gw * gh];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut candidates: Vec<(Rect, Rect, f32)> = Vec::new();
+    for start in 0..gw * gh {
+        if !fg[start] || label[start] {
+            continue;
+        }
+        label[start] = true;
+        stack.push(start);
+        let (mut minx, mut miny, mut maxx, mut maxy) = (gw, gh, 0usize, 0usize);
+        let mut count = 0usize;
+        while let Some(i) = stack.pop() {
+            let (x, y) = (i % gw, i / gw);
+            count += 1;
+            minx = minx.min(x);
+            maxx = maxx.max(x);
+            miny = miny.min(y);
+            maxy = maxy.max(y);
+            let mut visit = |j: usize| {
+                if fg[j] && !label[j] {
+                    label[j] = true;
+                    stack.push(j);
+                }
+            };
+            if x > 0 {
+                visit(i - 1);
+            }
+            if x + 1 < gw {
+                visit(i + 1);
+            }
+            if y > 0 {
+                visit(i - gw);
+            }
+            if y + 1 < gh {
+                visit(i + gw);
+            }
+        }
+
+        let bw = maxx - minx + 1;
+        let bh = maxy - miny + 1;
+        let fill = count as f32 / (bw * bh) as f32;
+        let css_w = (bw as u32 * cell) as f32 / scale_x;
+        let css_h = (bh as u32 * cell) as f32 / scale_y;
+        let (short, long) = (css_w.min(css_h), css_w.max(css_h));
+        // Keep solid, roughly compact shapes: drop specks, hairlines, rings and whole-image blobs.
+        if short < MIN_SIDE_CSS
+            || long > MAX_SIDE_CSS
+            || css_w > image_rect.w * 0.6
+            || css_h > image_rect.h * 0.6
+            || long > short * 4.0
+            || fill < 0.3
+        {
+            continue;
+        }
+
+        let pad_x = (PAD_CSS * scale_x).round() as u32;
+        let pad_y = (PAD_CSS * scale_y).round() as u32;
+        let px0 = (minx as u32 * cell).saturating_sub(pad_x);
+        let py0 = (miny as u32 * cell).saturating_sub(pad_y);
+        let px1 = ((maxx as u32 + 1) * cell + pad_x).min(img_w);
+        let py1 = ((maxy as u32 + 1) * cell + pad_y).min(img_h);
+
+        let css_rect = Rect::new(
+            image_rect.x + px0 as f32 / scale_x,
+            image_rect.y + py0 as f32 / scale_y,
+            (px1 - px0) as f32 / scale_x,
+            (py1 - py0) as f32 / scale_y,
+        );
+        let uv_rect = Rect::new(
+            px0 as f32 / img_w as f32,
+            py0 as f32 / img_h as f32,
+            (px1 - px0) as f32 / img_w as f32,
+            (py1 - py0) as f32 / img_h as f32,
+        );
+        candidates.push((css_rect, uv_rect, css_rect.w * css_rect.h));
+    }
+
+    // 4. Biggest shapes first; skip ones overlapping a kept piece or an existing object.
+    candidates.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let mut kept: Vec<(Rect, Rect)> = Vec::new();
+    for (css_rect, uv_rect, _) in candidates {
+        if kept.len() >= max_pieces {
+            break;
+        }
+        let kept_rects: Vec<Rect> = kept.iter().map(|k| k.0).collect();
+        if overlaps_any(css_rect, &kept_rects, 0.25) || overlaps_any(css_rect, excluded_rects, 0.25)
+        {
+            continue;
+        }
+        kept.push((css_rect, uv_rect));
+    }
+    // Reading order (top-left first) keeps piece ids stable and predictable.
+    kept.sort_by(|a, b| {
+        (a.0.y, a.0.x)
+            .partial_cmp(&(b.0.y, b.0.x))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    kept
+}
+
+/// Cuts an image into a grid of roughly 140 CSS px tiles (2..=5 columns, 1..=4 rows).
+fn tile_image_pieces(image_rect: Rect, excluded_rects: &[Rect], max_pieces: usize) -> Vec<(Rect, Rect)> {
+    let cols = ((image_rect.w / 140.0).round() as usize).clamp(2, 5);
+    let mut rows = ((image_rect.h / 140.0).round() as usize).clamp(1, 4);
+    while cols * rows > max_pieces && rows > 1 {
+        rows -= 1;
+    }
+    let cols = cols.min(max_pieces.max(1));
+    let mut out = Vec::with_capacity(cols * rows);
+    for r in 0..rows {
+        for c in 0..cols {
+            let uv = Rect::new(
+                c as f32 / cols as f32,
+                r as f32 / rows as f32,
+                1.0 / cols as f32,
+                1.0 / rows as f32,
+            );
+            let css = Rect::new(
+                image_rect.x + uv.x * image_rect.w,
+                image_rect.y + uv.y * image_rect.h,
+                uv.w * image_rect.w,
+                uv.h * image_rect.h,
+            );
+            if overlaps_any(css, excluded_rects, 0.5) {
+                continue;
+            }
+            out.push((css, uv));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod image_piece_tests {
+    use super::*;
+
+    fn canvas(w: u32, h: u32, bg: [u8; 3]) -> Vec<u8> {
+        let mut v = Vec::with_capacity((w * h * 4) as usize);
+        for _ in 0..w * h {
+            v.extend_from_slice(&[bg[0], bg[1], bg[2], 255]);
+        }
+        v
+    }
+
+    fn paint(buf: &mut [u8], w: u32, x: u32, y: u32, rgb: [u8; 3]) {
+        let off = ((y * w + x) * 4) as usize;
+        buf[off..off + 3].copy_from_slice(&rgb);
+    }
+
+    fn disc(buf: &mut [u8], w: u32, cx: f32, cy: f32, r: f32, rgb: [u8; 3]) {
+        let h = buf.len() as u32 / 4 / w;
+        for y in 0..h {
+            for x in 0..w {
+                let d = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
+                if d <= r {
+                    paint(buf, w, x, y, rgb);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn illustration_splits_into_its_icons() {
+        // 2x DPR sprite of a 360x240 CSS illustration: three icon discs, a thin ring, specks.
+        let (w, h) = (720u32, 480u32);
+        let mut img = canvas(w, h, [75, 113, 149]);
+        let h_f = h as f32;
+        for y in 0..h {
+            for x in 0..w {
+                let d = ((x as f32 - 360.0).powi(2) + (y as f32 - h_f / 2.0).powi(2)).sqrt();
+                if (d - 220.0).abs() < 2.0 {
+                    paint(&mut img, w, x, y, [120, 160, 220]);
+                }
+            }
+        }
+        disc(&mut img, w, 360.0, 240.0, 60.0, [102, 145, 232]);
+        disc(&mut img, w, 140.0, 110.0, 40.0, [73, 163, 176]);
+        disc(&mut img, w, 590.0, 380.0, 40.0, [170, 150, 210]);
+        for i in 0..12 {
+            paint(&mut img, w, 30 + i * 50, 20, [255, 255, 255]);
+        }
+
+        let rect = Rect::new(100.0, 50.0, 360.0, 240.0);
+        let pieces = detect_image_pieces_from_rgba(&img, w, h, rect, &[], 16);
+        assert_eq!(pieces.len(), 3, "expected the three icons, got {pieces:?}");
+        for (css, uv) in &pieces {
+            assert!(rect.contains(css.center()));
+            assert!(uv.x >= 0.0 && uv.y >= 0.0 && uv.x + uv.w <= 1.0 + 1e-4 && uv.y + uv.h <= 1.0 + 1e-4);
+            assert!(css.w >= 40.0 && css.w <= 70.0, "icon-sized piece, got {css:?}");
+        }
+        // Reading order: top-left icon first.
+        assert!(pieces[0].0.y < pieces[1].0.y);
+    }
+
+    #[test]
+    fn busy_photo_is_cut_into_tiles() {
+        let (w, h) = (600u32, 400u32);
+        let mut img = canvas(w, h, [0, 0, 0]);
+        let mut seed = 12345u32;
+        for y in 0..h {
+            for x in 0..w {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let v = (seed >> 16) as u8;
+                paint(&mut img, w, x, y, [v, v.wrapping_mul(3), v.wrapping_add(90)]);
+            }
+        }
+        let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+        let pieces = detect_image_pieces_from_rgba(&img, w, h, rect, &[], 16);
+        assert_eq!(pieces.len(), 4 * 3);
+        let area: f32 = pieces.iter().map(|(c, _)| c.w * c.h).sum();
+        assert!((area - rect.w * rect.h).abs() < 1.0, "tiles cover the whole image");
+    }
+
+    #[test]
+    fn blank_or_bad_input_never_panics() {
+        let rect = Rect::new(0.0, 0.0, 200.0, 100.0);
+        assert!(detect_image_pieces_from_rgba(&[], 200, 100, rect, &[], 16).is_empty());
+        let img = canvas(200, 100, [10, 10, 10]);
+        // A flat image has no shapes, so it falls back to tiles.
+        assert_eq!(detect_image_pieces_from_rgba(&img, 200, 100, rect, &[], 16).len(), 2);
+        assert!(detect_image_pieces_from_rgba(&img, 200, 100, rect, &[], 0).is_empty());
+        let nan = Rect::new(0.0, 0.0, f32::NAN, 100.0);
+        assert!(detect_image_pieces_from_rgba(&img, 200, 100, nan, &[], 16).is_empty());
+    }
+
+    #[test]
+    fn image_container_breaks_into_pieces_on_populate() {
+        let mapping = crate::config::MappingConfig::default_heuristic()
+            .mappings
+            .into_iter()
+            .find(|m| m.physics.drop_contents_on_break && m.physics.destructible)
+            .expect("a destructible container mapping");
+        let mut img_obj = ArenaObject::from_mapping(
+            7,
+            &mapping,
+            Rect::new(100.0, 200.0, 360.0, 240.0),
+            Some("sprites/img_07.png".into()),
+            Some("img.block.mx-auto[data-dom-fighter-id=\"7\"]".into()),
+            None,
+        );
+        img_obj.physics.drop_contents_on_break = true;
+        assert!(img_obj.is_image_container());
+        let mut manifest = StageManifest {
+            title: "t".into(),
+            source_url: "u".into(),
+            viewport_width: 1280.0,
+            viewport_height: 720.0,
+            device_pixel_ratio: 1.0,
+            floor_y: 680.0,
+            background_path: "background.png".into(),
+            objects: vec![img_obj],
+        };
+        let (w, h) = (360u32, 240u32);
+        let mut px = canvas(w, h, [240, 240, 240]);
+        disc(&mut px, w, 80.0, 80.0, 30.0, [200, 40, 40]);
+        disc(&mut px, w, 260.0, 160.0, 30.0, [40, 40, 200]);
+        let added = manifest.populate_missing_container_cells(|cid| (cid == 7).then_some((px.as_slice(), w, h)));
+        assert_eq!(added, 2);
+        assert!(manifest.objects.iter().skip(1).all(|o| o.parent_id == Some(7)
+            && o.mapping_id == "image-pieces"
+            && o.sprite_source_id == Some(7)
+            && !o.is_melee_bar()));
+    }
 }

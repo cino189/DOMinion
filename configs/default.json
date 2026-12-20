@@ -84,6 +84,25 @@
         "onHeavyHit": { "screenShake": 8, "hpDamage": 35 },
         "onSmash": { "spawnFragments": 8, "stunMs": 250 }
       }
+    },
+    {
+      "id": "images",
+      "selector": "picture, img",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "meleeOnly": true,
+        "dropContentsOnBreak": true,
+        "hp": 100,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 7, "hpDamage": 35 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 220 }
+      }
     }
   ]
 }
