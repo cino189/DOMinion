@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::math::Vec2;
+
 pub const INPUT_BUFFER_FRAMES: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -12,7 +14,16 @@ pub struct RawInput {
     pub heavy: bool,
     pub special: bool,
     pub grab: bool,
+    /// Analog stick deflection (-127..=127, `stick_y` positive = up). Zero for keyboard input.
+    /// Only used for analog aiming (charged throws); movement uses the digital directions.
+    #[serde(default)]
+    pub stick_x: i8,
+    #[serde(default)]
+    pub stick_y: i8,
 }
+
+/// Minimum analog stick deflection (fraction of full tilt) that counts as aiming.
+pub const AIM_STICK_DEADZONE: f32 = 0.35;
 
 impl RawInput {
     pub fn axis_x(self) -> f32 {
@@ -20,6 +31,36 @@ impl RawInput {
             (true, false) => -1.0,
             (false, true) => 1.0,
             _ => 0.0,
+        }
+    }
+
+    /// Unit aim direction in screen space (y down): the analog stick when it is deflected,
+    /// otherwise the 8-way digital directions. `None` when nothing is held.
+    pub fn aim_direction(self) -> Option<Vec2> {
+        let sx = self.stick_x as f32 / 127.0;
+        let sy = self.stick_y as f32 / 127.0;
+        if sx * sx + sy * sy >= AIM_STICK_DEADZONE * AIM_STICK_DEADZONE {
+            return Some(Vec2::new(sx, -sy).normalized_or_zero());
+        }
+        let y = match (self.up, self.down) {
+            (true, false) => -1.0,
+            (false, true) => 1.0,
+            _ => 0.0,
+        };
+        let x = self.axis_x();
+        if x == 0.0 && y == 0.0 {
+            None
+        } else {
+            Some(Vec2::new(x, y).normalized_or_zero())
+        }
+    }
+
+    /// Analog stick value for a -1.0..=1.0 axis reading.
+    pub fn stick_axis(v: f32) -> i8 {
+        if v.is_finite() {
+            (v.clamp(-1.0, 1.0) * 127.0).round() as i8
+        } else {
+            0
         }
     }
 }

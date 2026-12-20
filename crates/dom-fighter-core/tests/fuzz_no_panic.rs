@@ -6,7 +6,10 @@ use dom_fighter_core::{Department, MatchState, RawInput, RoundPhase, StageManife
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 33) as u32
     }
     fn chance(&mut self, pct: u32) -> bool {
@@ -22,6 +25,8 @@ impl Lcg {
             heavy: self.chance(8),
             special: self.chance(5),
             grab: self.chance(25),
+            stick_x: (self.next() % 256) as u8 as i8,
+            stick_y: (self.next() % 256) as u8 as i8,
         }
     }
 }
@@ -36,8 +41,14 @@ fn demo_manifest() -> StageManifest {
 #[test]
 fn random_input_soak_never_panics() {
     let depts = Department::ALL;
-    let seeds: u64 = std::env::var("FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
-    let ticks: u32 = std::env::var("FUZZ_TICKS").ok().and_then(|s| s.parse().ok()).unwrap_or(3000);
+    let seeds: u64 = std::env::var("FUZZ_SEEDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(6);
+    let ticks: u32 = std::env::var("FUZZ_TICKS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3000);
     let (mut grabs, mut held) = (0u32, 0u32);
     for seed in 0..seeds {
         let mut rng = Lcg(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) + 1);
@@ -54,9 +65,16 @@ fn random_input_soak_never_panics() {
                 panic!("panic at seed {seed} tick {t} ({d0:?} vs {d1:?})");
             }
             grabs += (a.grab || b.grab) as u32;
-            held += state.fighters.iter().filter(|f| f.held_prop.is_some()).count() as u32;
+            held += state
+                .fighters
+                .iter()
+                .filter(|f| f.held_prop.is_some())
+                .count() as u32;
         }
     }
     eprintln!("soak: {seeds} seeds x {ticks} ticks, {grabs} grab presses, {held} fighter-ticks holding a prop");
-    assert!(held > 0, "soak never picked anything up; inputs are not exercising grabs");
+    assert!(
+        held > 0,
+        "soak never picked anything up; inputs are not exercising grabs"
+    );
 }

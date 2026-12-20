@@ -41,12 +41,20 @@ impl AiController {
                 self.grab_hold_frames = 0;
             } else {
                 self.grab_hold_frames -= 1;
+                // Aim the charged throw with the analog stick: a shallow lob toward the target,
+                // steeper when they are above, flatter when they are below.
+                let lift = if dy < -95.0 {
+                    0.80
+                } else if dy > 70.0 {
+                    0.05
+                } else {
+                    0.34
+                };
+                let reach = if toward_right { 0.94 } else { -0.94 };
                 return RawInput {
-                    left: !toward_right,
-                    right: toward_right,
-                    up: dy < -95.0,
-                    down: dy > 70.0,
                     grab: self.grab_hold_frames > 0,
+                    stick_x: RawInput::stick_axis(reach),
+                    stick_y: RawInput::stick_axis(lift),
                     ..Default::default()
                 };
             }

@@ -70,7 +70,10 @@ impl Gamepads {
             || pad.button_code(Button::South).is_some()
             || pad.button_code(Button::DPadUp).is_some();
         if !looks_like_pad {
-            eprintln!("gamepad: ignoring '{}' (not a recognised controller)", pad.name());
+            eprintln!(
+                "gamepad: ignoring '{}' (not a recognised controller)",
+                pad.name()
+            );
             return;
         }
         if let Some(slot) = self.slots.iter().position(Option::is_none) {
@@ -132,6 +135,8 @@ impl Gamepads {
                 grab: pressed(Button::LeftTrigger)
                     || pressed(Button::RightTrigger)
                     || pressed(Button::RightTrigger2),
+                stick_x: RawInput::stick_axis(x),
+                stick_y: RawInput::stick_axis(y),
             };
         }
         (inputs, hotkeys)
@@ -149,5 +154,16 @@ pub fn merge(a: RawInput, b: RawInput) -> RawInput {
         heavy: a.heavy || b.heavy,
         special: a.special || b.special,
         grab: a.grab || b.grab,
+        // Keyboard has no analog stick, so take whichever source is deflected more.
+        stick_x: if b.stick_x.unsigned_abs() >= a.stick_x.unsigned_abs() {
+            b.stick_x
+        } else {
+            a.stick_x
+        },
+        stick_y: if b.stick_y.unsigned_abs() >= a.stick_y.unsigned_abs() {
+            b.stick_y
+        } else {
+            a.stick_y
+        },
     }
 }

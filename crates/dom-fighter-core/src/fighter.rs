@@ -2,6 +2,8 @@ use crate::math::{Hitbox, Hurtbox, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_THROW_CHARGE_FRAMES: u16 = 45;
+/// Neutral throw direction (facing right): about 20 degrees above horizontal.
+pub const DEFAULT_THROW_AIM: Vec2 = Vec2::new(0.94, -0.342);
 
 /// Computes a smooth damage and mass multiplier from a DOM element's logical dimensions.
 /// Tiny badges/icons (~20x16) yield ~0.55x, medium buttons/bars (~70x35 or 28x80) yield ~1.0x,
@@ -428,18 +430,34 @@ pub enum FighterStatus {
     Idle,
     Walk,
     Crouch,
-    Dash { frames_left: u16, dir: f32 },
+    Dash {
+        frames_left: u16,
+        dir: f32,
+    },
     Attack {
         spec: MoveSpec,
         frame: u16,
         hit_connected: bool,
         spawned_effect: bool,
     },
-    ChargingThrow { frames: u16 },
-    ParryStance { frames_left: u16 },
-    Hitstun { frames_left: u16 },
-    Blockstun { frames_left: u16 },
-    Knockdown { frames_left: u16 },
+    /// Holding a ripped prop and charging a throw. The fighter is rooted in place while the
+    /// stick/d-pad sets `aim` (a unit vector in screen space, y down).
+    ChargingThrow {
+        frames: u16,
+        aim: Vec2,
+    },
+    ParryStance {
+        frames_left: u16,
+    },
+    Hitstun {
+        frames_left: u16,
+    },
+    Blockstun {
+        frames_left: u16,
+    },
+    Knockdown {
+        frames_left: u16,
+    },
     Ko,
 }
 
@@ -533,11 +551,27 @@ impl FighterState {
 
     pub fn throw_charge_ratio(&self) -> Option<f32> {
         match self.status {
-            FighterStatus::ChargingThrow { frames } => {
+            FighterStatus::ChargingThrow { frames, .. } => {
                 Some((frames as f32 / MAX_THROW_CHARGE_FRAMES as f32).clamp(0.0, 1.0))
             }
             _ => None,
         }
+    }
+
+    /// Current throw aim (unit vector, screen space) while charging a throw.
+    pub fn throw_aim(&self) -> Option<Vec2> {
+        match self.status {
+            FighterStatus::ChargingThrow { aim, .. } => Some(aim),
+            _ => None,
+        }
+    }
+
+    /// Aim used when no direction is held: forward with a slight upward arc.
+    pub fn default_throw_aim(&self) -> Vec2 {
+        Vec2::new(
+            self.facing.sign() * DEFAULT_THROW_AIM.x,
+            DEFAULT_THROW_AIM.y,
+        )
     }
 
     pub fn body_rect(&self) -> Rect {
@@ -548,11 +582,19 @@ impl FighterState {
             1.0
         };
         let h = stats.height * crouch_scale;
-        Rect::new(self.pos.x - stats.width * 0.5, self.pos.y - h, stats.width, h)
+        Rect::new(
+            self.pos.x - stats.width * 0.5,
+            self.pos.y - h,
+            stats.width,
+            h,
+        )
     }
 
     pub fn hurtbox(&self) -> Option<Hurtbox> {
-        if matches!(self.status, FighterStatus::Knockdown { .. } | FighterStatus::Ko) {
+        if matches!(
+            self.status,
+            FighterStatus::Knockdown { .. } | FighterStatus::Ko
+        ) {
             None
         } else {
             Some(Hurtbox {

@@ -60,11 +60,11 @@ cargo run -- capture \
 | **Light Attack** | `J` | `,` or `1` |
 | **Heavy Attack** | `K` | `.` or `2` |
 | **Department Special** | `L` (HR: `S + L` gavel slam, plain `L` parry stance) | `/` or `3` |
-| **Rip & Throw DOM Element** | `U` or `E` (press near bar/button to rip it, then **hold** to charge the throw and release to let go) | `;` or `4` |
+| **Rip & Throw DOM Element** | `U` or `E` (press near bar/button to rip it, then **hold** to charge the throw, aim with the movement keys, and release to let go) | `;` or `4` |
 
 ### Combat Rules
 - **Specials are close-range only.** No department has a projectile special any more. After a special is used it goes on cooldown: 3.5 s for HR/Legal, 4 s for Finance and 4.5 s for Engineering and Sales. The gauge under each health bar shows when it is ready again.
-- **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, and the throw fires on its own at full charge. Hold up or down while releasing to aim higher or lower. A quick tap is a short lob.
+- **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, and the throw fires on its own at full charge. While charging, the fighter stands still and the movement keys, d-pad or left stick aim the throw instead (keyboard and d-pad aim in 8 directions; the stick aims at any angle). The arrow from the fighter's chest shows the aim, and it keeps its last direction when you let go of the stick. With no direction held, the throw goes forward on a slight upward arc. A quick tap is a short lob.
 - **Size matters.** Bigger DOM elements hit harder and knock opponents further: a small icon does about half the damage of a button, and a large card about twice as much. This applies to thrown props, bars swung as bats, and loose debris.
 
 ### Fighter Sprites
@@ -78,7 +78,7 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 | **Move / Crouch / Jump** | Left stick or D-pad (flick twice to dash; down + up drops through) |
 | **Jump** | `A` |
 | **Light / Heavy / Special** | `X` / `Y` / `B` |
-| **Rip & Throw DOM Element** | `LB`, `RB` or `RT` (hold to charge the throw) |
+| **Rip & Throw DOM Element** | `LB`, `RB` or `RT` (hold to charge the throw, aim with the left stick) |
 | **Rematch** | `Start` (Menu) |
 | **Toggle 1P vs CPU / Local 2P** | `Back` (View) |
 

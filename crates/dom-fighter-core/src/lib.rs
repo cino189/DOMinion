@@ -363,6 +363,87 @@ mod tests {
     }
 
     #[test]
+    fn stick_aims_charged_throw_and_roots_the_fighter() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Finance,
+            Department::Sales,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        state.fighters[0].pos = Vec2::new(320.0, 660.0);
+        state.fighters[1].pos = Vec2::new(1100.0, 660.0);
+        let grab = RawInput {
+            grab: true,
+            ..Default::default()
+        };
+        state.tick(grab, RawInput::default());
+        assert!(state.fighters[0].held_prop.is_some());
+        state.tick(RawInput::default(), RawInput::default());
+        assert_eq!(state.fighters[0].facing, Facing::Right);
+
+        // Hold grab with the stick pushed up-and-back: the fighter turns but does not walk.
+        let aim_up_back = RawInput {
+            grab: true,
+            left: true,
+            up: true,
+            stick_x: -90,
+            stick_y: 90,
+            ..Default::default()
+        };
+        state.tick(aim_up_back, RawInput::default());
+        let x_before = state.fighters[0].pos.x;
+        for _ in 0..20 {
+            state.tick(aim_up_back, RawInput::default());
+        }
+        let f = &state.fighters[0];
+        assert!(
+            (f.pos.x - x_before).abs() < 2.0,
+            "moved while aiming: {}",
+            f.pos.x - x_before
+        );
+        assert_eq!(f.facing, Facing::Left);
+        let aim = f.throw_aim().expect("still charging");
+        assert!(aim.x < -0.6 && aim.y < -0.6, "aim={aim:?}");
+
+        // Releasing the stick keeps the last aim; releasing grab throws along it.
+        state.tick(grab, RawInput::default());
+        assert_eq!(state.fighters[0].throw_aim(), Some(aim));
+        state.tick(RawInput::default(), RawInput::default());
+        assert_eq!(state.projectiles.len(), 1);
+        let vel = state.projectiles[0].vel;
+        assert!(vel.x < 0.0 && vel.y < 0.0, "vel={vel:?}");
+    }
+
+    #[test]
+    fn aim_direction_prefers_stick_then_digital() {
+        let none = RawInput::default();
+        assert_eq!(none.aim_direction(), None);
+
+        // Stick inside the deadzone falls back to digital directions (8-way)
+        let digital = RawInput {
+            right: true,
+            down: true,
+            stick_x: 20,
+            ..Default::default()
+        };
+        let d = digital.aim_direction().unwrap();
+        assert!((d.x - d.y).abs() < 1e-4 && d.x > 0.0);
+
+        // Analog stick wins (y up on the stick = negative screen y)
+        let analog = RawInput {
+            left: true,
+            stick_x: 127,
+            stick_y: 0,
+            ..Default::default()
+        };
+        let a = analog.aim_direction().unwrap();
+        assert!((a.x - 1.0).abs() < 1e-4 && a.y.abs() < 1e-4);
+        assert_eq!(RawInput::stick_axis(f32::NAN), 0);
+        assert_eq!(RawInput::stick_axis(-2.0), -127);
+    }
+
+    #[test]
     fn simulates_captured_demo_stage_bundle_end_to_end() {
         let manifest_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../stages/demo_stage/manifest.json");
@@ -771,12 +852,7 @@ mod tests {
         // Keep only histogram bar #2 on an open floor so no table blocks the swat lane
         manifest.objects.retain(|o| o.id == 2);
 
-        let mut state = MatchState::new(
-            manifest,
-            Department::Finance,
-            Department::Sales,
-            false,
-        );
+        let mut state = MatchState::new(manifest, Department::Finance, Department::Sales, false);
         state.phase = RoundPhase::Fighting;
         let floor_y = state.effective_floor_y();
 
@@ -802,7 +878,10 @@ mod tests {
             .find(|o| o.data.id == 2)
             .expect("bar #2 exists");
         assert!(bar.intact, "dislodged bar remains intact and interactive");
-        assert!(bar.dislodged, "Q4 Audit Slam should dislodge nearby bar into Box2D");
+        assert!(
+            bar.dislodged,
+            "Q4 Audit Slam should dislodge nearby bar into Box2D"
+        );
         assert!(
             (bar.dynamic_pos - bar.original_rect().center()).length() > 12.0,
             "Box2D rigid body should tumble away from its original DOM slot"
@@ -917,7 +996,10 @@ mod tests {
         );
         assert_eq!(state.projectiles.len(), cloned.projectiles.len());
         if let (Some(a), Some(b)) = (state.projectiles.first(), cloned.projectiles.first()) {
-            assert_eq!(a.pos, b.pos, "cloned Box2D simulation must stay bit-identical");
+            assert_eq!(
+                a.pos, b.pos,
+                "cloned Box2D simulation must stay bit-identical"
+            );
             assert_eq!(a.rotation, b.rotation);
         }
     }

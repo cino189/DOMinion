@@ -754,19 +754,27 @@ fn draw_fighter(
             CornerRadius::same(2),
             fill_col,
         );
-        // Arrow on the leading edge shows the throw direction
-        let dir = f.facing.sign();
-        let tip_x = if dir > 0.0 { bar.right() + 9.0 * s } else { bar.left() - 9.0 * s };
-        let base_x = tip_x - dir * 7.0 * s;
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(tip_x, bar.center().y),
-                Pos2::new(base_x, bar.top() - 2.0 * s),
-                Pos2::new(base_x, bar.bottom() + 2.0 * s),
-            ],
-            fill_col,
-            Stroke::NONE,
-        ));
+        // Aim arrow from the chest along the throw direction; it grows with the charge.
+        if let Some(aim) = f.throw_aim() {
+            let aim = Vec2::new(aim.x, aim.y);
+            let normal = Vec2::new(-aim.y, aim.x);
+            let origin = torso_rect.center() + aim * (24.0 * s);
+            let len = (46.0 + 40.0 * power) * s;
+            let tip = origin + aim * len;
+            let head_base = tip - aim * (13.0 * s);
+            let outline = Stroke::new(5.0 * s, Color32::from_rgba_unmultiplied(10, 12, 20, 200));
+            painter.line_segment([origin, head_base], outline);
+            painter.line_segment([origin, head_base], Stroke::new(2.6 * s, fill_col));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    tip,
+                    head_base + normal * (7.5 * s),
+                    head_base - normal * (7.5 * s),
+                ],
+                fill_col,
+                Stroke::new(1.2 * s, Color32::from_rgba_unmultiplied(10, 12, 20, 200)),
+            ));
+        }
     }
 }
 
@@ -1231,7 +1239,7 @@ fn draw_arcade_hud(
     };
     let hb_txt = if debug_hitboxes { "ON" } else { "OFF" };
     let legend = format!(
-        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
+        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw + aim   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
     );
     painter.text(
         footer_rect.center(),
@@ -1354,7 +1362,10 @@ fn draw_health_bar(
         Stroke::new(1.0, Color32::from_rgb(120, 130, 155)),
         StrokeKind::Outside,
     );
-    let fill = Rect::from_min_size(gauge.min, Vec2::new(gauge.width() * progress, gauge.height()));
+    let fill = Rect::from_min_size(
+        gauge.min,
+        Vec2::new(gauge.width() * progress, gauge.height()),
+    );
     let fill_col = if ready {
         Color32::from_rgb(255, 205, 70)
     } else {
