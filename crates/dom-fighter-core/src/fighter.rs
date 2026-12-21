@@ -96,6 +96,47 @@ impl Department {
         }
     }
 
+    /// Name of the department's special move, as shown on the character select screen.
+    pub fn special_name(self) -> &'static str {
+        match self {
+            Self::Engineering => "Parallel Deploy",
+            Self::Finance => "Hostile Takeover",
+            Self::Sales => "Quick Question",
+            Self::HrLegal => "Mandatory Training",
+            Self::Corporate => "Restructuring",
+            Self::Marketing => "Limited Time Offer",
+        }
+    }
+
+    /// One- or two-sentence summary of the special move for the character select screen.
+    pub fn special_summary(self) -> &'static str {
+        match self {
+            Self::Engineering => {
+                "Rips up to 6 nearby props off the page and fires them outward in a fan. \
+                 With nothing in reach, most of the cooldown comes back."
+            }
+            Self::Finance => {
+                "Lifts a whole data table or image to throw; it bursts into live debris on \
+                 impact. No container nearby: a Forensic Audit ledger smash."
+            }
+            Self::Sales => {
+                "Swaps the opponent's directions (left/right, up/down) for 4 s."
+            }
+            Self::HrLegal => {
+                "The opponent stops to watch a compliance video for 2.5 s. The first hit \
+                 they take ends it."
+            }
+            Self::Corporate => {
+                "Unblockable lunging grab. Lift the opponent overhead, aim, and slam them \
+                 into the floor, a platform or a wall."
+            }
+            Self::Marketing => {
+                "Three pop-up ads cover the opponent's side for 3 s. Punch them or hit [X] \
+                 to clear them; they shatter into throwable debris."
+            }
+        }
+    }
+
     /// Cooldown in 60 Hz simulation frames after triggering a department special move.
     pub fn special_cooldown_frames(self) -> u16 {
         match self {

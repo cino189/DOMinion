@@ -20,6 +20,13 @@ Or play an existing stage bundle directly:
 ```bash
 cargo run -- play stages/demo_stage --p1 engineering --p2 finance
 ```
+The game opens on a **title screen** (choose **2 Players** or **1P vs CPU**), then a **character select** screen. It shows each department's stats (health, walk, dash, jump, meter gain) and its special move with its cooldown. Each player moves their cursor and confirms. In 1P vs CPU, P1 picks their own department and then the CPU's. `--p1` / `--p2` / `--cpu` set what is preselected; add `--quick` to skip the menu and start the match right away.
+
+| Menu | Player 1 | Player 2 | Controller |
+| :--- | :--- | :--- | :--- |
+| **Move cursor** | `A` / `D` (or `W` / `S`) | `←` / `→` | Left stick or D-pad |
+| **Confirm** | `J`, `Enter` or `Space` | `,` or `1` | `A` or `Start` |
+| **Back / un-pick** | `K`, `Esc` or `Backspace` | `.` or `2` | `B` or `Back` |
 
 ### 2. Capturing an Authenticated App
 
@@ -97,6 +104,7 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 | **Light / Heavy / Special** | `X` / `Y` / `B` |
 | **Rip & Throw DOM Element** | `LB`, `RB` or `RT` (hold to charge the throw, aim with the left stick) |
 | **Rematch** | `Start` (Menu) |
+| **Back to character select** (after the match) | `B` or `Back` |
 | **Toggle 1P vs CPU / Local 2P** | `Back` (View) |
 
 > **Linux build requirement:** gamepad support uses `libudev`. Install its headers first: `sudo dnf install systemd-devel` (Fedora) or `sudo apt install libudev-dev` (Debian/Ubuntu).
@@ -106,3 +114,4 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 - **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**
 - **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`, `Corporate`, `Marketing`)
 - **`R`**: Instant Rematch / Reset Arena Props
+- **`Esc`**: Back to the character select screen

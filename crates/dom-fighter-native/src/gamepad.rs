@@ -8,7 +8,10 @@
 //! - Left stick / D-pad: move, crouch, jump (up)
 //! - A: jump · X: light · Y: heavy · B: special · LB/RB/RT: rip & throw DOM element
 //! - Start: rematch · Back/View: toggle 1P vs CPU / local 2P
+//!
+//! Menus: stick / D-pad to move, A or Start to confirm, B or Back to go back.
 
+use crate::menu::MenuInput;
 use dom_fighter_core::RawInput;
 use gilrs::{Axis, Button, EventType, GamepadId, Gilrs};
 
@@ -20,11 +23,15 @@ const PLAYER_SLOTS: usize = 2;
 pub struct PadHotkeys {
     pub rematch: bool,
     pub toggle_ai: bool,
+    /// Per-player menu presses (edges only), indexed by player slot.
+    pub menu: [MenuInput; PLAYER_SLOTS],
 }
 
 pub struct Gamepads {
     gilrs: Option<Gilrs>,
     slots: [Option<GamepadId>; PLAYER_SLOTS],
+    /// Stick direction held last frame per slot (left, right, up, down), for menu edge detection.
+    prev_stick: [[bool; 4]; PLAYER_SLOTS],
 }
 
 impl Gamepads {
@@ -43,6 +50,7 @@ impl Gamepads {
         let mut pads = Self {
             gilrs,
             slots: [None; PLAYER_SLOTS],
+            prev_stick: [[false; 4]; PLAYER_SLOTS],
         };
         let connected: Vec<GamepadId> = pads
             .gilrs
@@ -107,12 +115,30 @@ impl Gamepads {
             match ev.event {
                 EventType::Connected => self.assign(ev.id),
                 EventType::Disconnected => self.release(ev.id),
-                EventType::ButtonPressed(Button::Start, _) => hotkeys.rematch = true,
-                EventType::ButtonPressed(Button::Select, _) => hotkeys.toggle_ai = true,
+                EventType::ButtonPressed(button, _) => {
+                    match button {
+                        Button::Start => hotkeys.rematch = true,
+                        Button::Select => hotkeys.toggle_ai = true,
+                        _ => {}
+                    }
+                    if let Some(slot) = self.slots.iter().position(|s| *s == Some(ev.id)) {
+                        let m = &mut hotkeys.menu[slot];
+                        match button {
+                            Button::DPadLeft => m.left = true,
+                            Button::DPadRight => m.right = true,
+                            Button::DPadUp => m.up = true,
+                            Button::DPadDown => m.down = true,
+                            Button::South | Button::Start => m.confirm = true,
+                            Button::East | Button::Select => m.back = true,
+                            _ => {}
+                        }
+                    }
+                }
                 _ => {}
             }
         }
 
+        let mut stick_now = [[false; 4]; PLAYER_SLOTS];
         let Some(g) = self.gilrs.as_ref() else {
             return (inputs, hotkeys);
         };
@@ -123,6 +149,20 @@ impl Gamepads {
             let x = pad.value(Axis::LeftStickX);
             let y = pad.value(Axis::LeftStickY); // positive = up in gilrs
             let pressed = |b: Button| pad.is_pressed(b);
+
+            let stick = [
+                x <= -STICK_THRESHOLD,
+                x >= STICK_THRESHOLD,
+                y >= STICK_THRESHOLD,
+                y <= -STICK_THRESHOLD,
+            ];
+            let prev = self.prev_stick[slot];
+            let m = &mut hotkeys.menu[slot];
+            m.left |= stick[0] && !prev[0];
+            m.right |= stick[1] && !prev[1];
+            m.up |= stick[2] && !prev[2];
+            m.down |= stick[3] && !prev[3];
+            stick_now[slot] = stick;
 
             inputs[slot] = RawInput {
                 left: x <= -STICK_THRESHOLD || pressed(Button::DPadLeft),
@@ -139,6 +179,7 @@ impl Gamepads {
                 stick_y: RawInput::stick_axis(y),
             };
         }
+        self.prev_stick = stick_now;
         (inputs, hotkeys)
     }
 }

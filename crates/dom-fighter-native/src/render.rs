@@ -261,6 +261,7 @@ pub fn draw_match(
             holding_back,
             textures,
             state.p2_ai_enabled && slot == 1,
+            true,
         );
 
         if debug_hitboxes {
@@ -530,7 +531,7 @@ fn draw_ad_popup(painter: &Painter, tf: &StageTransform, p: &AdPopup, tick: u64)
     }
 }
 
-fn department_palette(dept: Department) -> (Color32, Color32, Color32) {
+pub(crate) fn department_palette(dept: Department) -> (Color32, Color32, Color32) {
     match dept {
         // (primary outfit, accent/tie/visor, aura)
         Department::Engineering => (
@@ -566,6 +567,19 @@ fn department_palette(dept: Department) -> (Color32, Color32, Color32) {
     }
 }
 
+/// Draws a standalone fighter (sprite or procedural fallback, plus its P1/P2/CPU tag) outside a
+/// match, e.g. on the character select screen.
+pub(crate) fn draw_fighter_preview(
+    painter: &Painter,
+    tf: &StageTransform,
+    f: &FighterState,
+    textures: &StageTextures,
+    is_cpu: bool,
+    show_tag: bool,
+) {
+    draw_fighter(painter, tf, f, false, textures, is_cpu, show_tag);
+}
+
 fn draw_fighter(
     painter: &Painter,
     tf: &StageTransform,
@@ -573,6 +587,7 @@ fn draw_fighter(
     holding_back: bool,
     textures: &StageTextures,
     is_cpu: bool,
+    show_tag: bool,
 ) {
     let body = tf.rect(f.body_rect());
     let pose = f.pose(holding_back);
@@ -841,6 +856,9 @@ fn draw_fighter(
         None => head_center.y - head_r,
     };
     let tag_y = head_top - 10.0 * s;
+    if !show_tag {
+        return;
+    }
     painter.text(
         Pos2::new(head_center.x, tag_y),
         Align2::CENTER_BOTTOM,
@@ -1468,7 +1486,7 @@ fn draw_arcade_hud(
                 painter,
                 stage_rect,
                 &format!("{who} ({}) WINS!", winner.department.display_name()),
-                "Press [R] for Rematch  |  [F4] Cycle Departments  |  [F2] Toggle CPU/2P",
+                "[R] / Start: Rematch  |  [Esc] / Ⓑ: Character Select  |  [F2] Toggle CPU/2P",
                 s,
             );
         }
@@ -1493,7 +1511,7 @@ fn draw_arcade_hud(
     };
     let hb_txt = if debug_hitboxes { "ON" } else { "OFF" };
     let legend = format!(
-        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw + aim   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset ({FIXED_HZ:.0}Hz)"
+        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw + aim   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset | [Esc] Menu ({FIXED_HZ:.0}Hz)"
     );
     painter.text(
         footer_rect.center(),

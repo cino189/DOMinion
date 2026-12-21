@@ -1,15 +1,19 @@
 mod gamepad;
 mod fighter_sprites;
+mod menu;
 mod render;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use dom_fighter_capture::{run_capture, CaptureArgs};
-use dom_fighter_core::{Department, MatchState, RawInput, Rect as CoreRect, StageManifest, FIXED_DT};
+use dom_fighter_core::{
+    Department, MatchState, RawInput, Rect as CoreRect, RoundPhase, StageManifest, FIXED_DT,
+};
 use egui::{ColorImage, Context as EguiContext, Key, TextureOptions};
 use image::{imageops::FilterType, DynamicImage};
 use gamepad::Gamepads;
 use fighter_sprites::FighterSprites;
+use menu::{Menu, MenuInput, MenuOutcome};
 use render::{draw_match, StageTextures};
 use std::collections::HashMap;
 use std::fs;
@@ -48,17 +52,23 @@ struct PlayArgs {
     #[arg(default_value = "stages/demo_stage")]
     stage_bundle: PathBuf,
 
-    /// Player 1 department (engineering, finance, sales, hr_legal)
+    /// Player 1 department (engineering, finance, sales, hr_legal, corporate, marketing).
+    /// Preselected on the character select screen.
     #[arg(long, default_value = "engineering")]
     p1: String,
 
-    /// Player 2 / CPU department (engineering, finance, sales, hr_legal)
+    /// Player 2 / CPU department (engineering, finance, sales, hr_legal, corporate, marketing).
+    /// Preselected on the character select screen.
     #[arg(long, default_value = "finance")]
     p2: String,
 
-    /// Start in 1P vs CPU mode instead of local 2-player (also toggleable with F2 / Back)
+    /// Preselect 1P vs CPU mode instead of local 2-player (also toggleable with F2 / Back)
     #[arg(long)]
     cpu: bool,
+
+    /// Skip the start menu and go straight into a match with --p1 / --p2
+    #[arg(long)]
+    quick: bool,
 
     /// Show live AABB hitboxes, hurtboxes, and DOM platform colliders (also toggleable with F3)
     #[arg(long)]
@@ -76,6 +86,7 @@ fn main() -> Result<()> {
                     p1: "engineering".to_string(),
                     p2: "finance".to_string(),
                     cpu: false,
+                    quick: false,
                     debug_hitboxes: false,
                 })?;
             }
@@ -171,6 +182,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
     };
 
     let debug_hitboxes = args.debug_hitboxes;
+    let menu = (!args.quick).then(|| Menu::title(p1_dept, p2_dept, args.cpu));
     let pending_images = PendingStageImages {
         bg_image,
         raw_sprites,
@@ -194,6 +206,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
                     fighters: None,
                 },
                 debug_hitboxes,
+                menu,
                 gamepads: Gamepads::new(),
                 last_instant: Instant::now(),
                 accumulator: 0.0,
@@ -235,17 +248,66 @@ struct DomFighterApp {
     pending_images: Option<PendingStageImages>,
     textures: StageTextures,
     debug_hitboxes: bool,
+    /// `Some` while the title / character select screen is showing instead of the match.
+    menu: Option<Menu>,
     gamepads: Gamepads,
     last_instant: Instant,
     accumulator: f32,
 }
 
 impl DomFighterApp {
+    fn open_character_select(&mut self) {
+        self.menu = Some(Menu::select(
+            self.state.fighters[0].department,
+            self.state.fighters[1].department,
+            self.state.p2_ai_enabled,
+        ));
+    }
+
+    /// Runs one frame of the start menu and starts the match once both picks are locked in.
+    fn update_menu(&mut self, ctx: &EguiContext) {
+        let mut keys = [MenuInput::default(); 2];
+        ctx.input(|i| {
+            let p = |k: Key| i.key_pressed(k);
+            keys[0] = MenuInput {
+                left: p(Key::A),
+                right: p(Key::D),
+                up: p(Key::W),
+                down: p(Key::S),
+                confirm: p(Key::J) || p(Key::Enter) || p(Key::Space),
+                back: p(Key::K) || p(Key::Escape) || p(Key::Backspace),
+            };
+            keys[1] = MenuInput {
+                left: p(Key::ArrowLeft),
+                right: p(Key::ArrowRight),
+                up: p(Key::ArrowUp),
+                down: p(Key::ArrowDown),
+                confirm: p(Key::Comma) || p(Key::Num1),
+                back: p(Key::Period) || p(Key::Num2),
+            };
+        });
+        let (_, pad) = self.gamepads.poll();
+        let input = [keys[0].merge(pad.menu[0]), keys[1].merge(pad.menu[1])];
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+        if let MenuOutcome::StartMatch { p1, p2, vs_cpu } = menu.update(input) {
+            self.menu = None;
+            self.state.p2_ai_enabled = vs_cpu;
+            self.state.restart_match(p1, p2);
+            self.accumulator = 0.0;
+        }
+    }
+
     fn poll_inputs_and_hotkeys(&mut self, ctx: &EguiContext) -> (RawInput, RawInput) {
         let mut p1 = RawInput::default();
         let mut p2 = RawInput::default();
 
+        let mut to_menu = false;
         ctx.input(|i| {
+            if i.key_pressed(Key::Escape) {
+                to_menu = true;
+            }
             if i.key_pressed(Key::F2) {
                 self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
             }
@@ -294,7 +356,11 @@ impl DomFighterApp {
         });
 
         let ([pad1, pad2], pad_hotkeys) = self.gamepads.poll();
-        if pad_hotkeys.toggle_ai {
+        // After a match, Ⓑ / Back on either controller returns to character select.
+        let match_over = matches!(self.state.phase, RoundPhase::MatchOver { .. });
+        if match_over && pad_hotkeys.menu.iter().any(|m| m.back) {
+            to_menu = true;
+        } else if pad_hotkeys.toggle_ai {
             self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
         }
         if pad_hotkeys.rematch {
@@ -303,6 +369,10 @@ impl DomFighterApp {
             self.state.restart_match(d0, d1);
         }
 
+        if to_menu {
+            self.open_character_select();
+            return (RawInput::default(), RawInput::default());
+        }
         (gamepad::merge(p1, pad1), gamepad::merge(p2, pad2))
     }
 }
@@ -325,6 +395,22 @@ impl eframe::App for DomFighterApp {
         let elapsed = (now - self.last_instant).as_secs_f32().min(0.1);
         self.last_instant = now;
         self.accumulator += elapsed;
+
+        if self.menu.is_some() {
+            self.update_menu(&ctx);
+        }
+        if let Some(menu) = &self.menu {
+            self.accumulator = 0.0;
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let avail = ui.max_rect();
+                    let painter = ui.painter_at(avail);
+                    menu.draw(&painter, avail, &self.textures, &self.state.manifest.title);
+                });
+            ctx.request_repaint();
+            return;
+        }
 
         let (p1_in, p2_in) = self.poll_inputs_and_hotkeys(&ctx);
 
