@@ -1,8 +1,9 @@
 //! Start menu: a title screen (pick local 2P or 1P vs CPU) followed by a character select screen
-//! that shows each department's stats and special move.
+//! that shows each department's stats and special move. Left/right picks the department and
+//! up/down switches between its art versions (purely cosmetic).
 
 use crate::render::{department_palette, draw_fighter_preview, StageTextures, StageTransform};
-use dom_fighter_core::fighter::{Department, Facing, FighterState, FighterStats};
+use dom_fighter_core::fighter::{Department, Facing, FighterState, FighterStats, VARIANT_COUNT};
 use dom_fighter_core::math::Vec2 as CoreVec2;
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Stroke, StrokeKind,
@@ -46,8 +47,9 @@ impl MenuInput {
 pub enum MenuOutcome {
     Stay,
     StartMatch {
-        p1: Department,
-        p2: Department,
+        departments: [Department; 2],
+        /// 0-based art version per player (`FighterState::variant`).
+        variants: [u8; 2],
         vs_cpu: bool,
     },
 }
@@ -57,6 +59,8 @@ enum Screen {
     Title,
     Select {
         cursor: [usize; 2],
+        /// Art version each player has chosen (0-based).
+        variant: [u8; 2],
         locked: [bool; 2],
         launch_in: Option<u16>,
     },
@@ -68,6 +72,8 @@ pub struct Menu {
     vs_cpu: bool,
     /// Departments the cursors start on when the select screen opens.
     initial: [Department; 2],
+    /// Art versions the players start on when the select screen opens.
+    initial_variants: [u8; 2],
     tick: u32,
 }
 
@@ -80,20 +86,47 @@ fn step_cursor(idx: usize, delta: isize) -> usize {
     (idx as isize + delta).rem_euclid(n) as usize
 }
 
+fn step_variant(v: u8, delta: i8) -> u8 {
+    (v as i8 + delta).rem_euclid(VARIANT_COUNT as i8) as u8
+}
+
+/// Applies one player's select-screen presses to their cursor and version, unless locked.
+fn steer(inp: MenuInput, cursor: &mut usize, variant: &mut u8, locked: &mut bool) {
+    if *locked {
+        return;
+    }
+    if inp.left {
+        *cursor = step_cursor(*cursor, -1);
+    }
+    if inp.right {
+        *cursor = step_cursor(*cursor, 1);
+    }
+    if inp.up {
+        *variant = step_variant(*variant, -1);
+    }
+    if inp.down {
+        *variant = step_variant(*variant, 1);
+    }
+    if inp.confirm {
+        *locked = true;
+    }
+}
+
 impl Menu {
     /// Opens on the title screen.
-    pub fn title(p1: Department, p2: Department, vs_cpu: bool) -> Self {
+    pub fn title(departments: [Department; 2], variants: [u8; 2], vs_cpu: bool) -> Self {
         Self {
             screen: Screen::Title,
             vs_cpu,
-            initial: [p1, p2],
+            initial: departments,
+            initial_variants: variants.map(|v| v % VARIANT_COUNT),
             tick: 0,
         }
     }
 
     /// Opens straight on the character select screen (e.g. when leaving a match).
-    pub fn select(p1: Department, p2: Department, vs_cpu: bool) -> Self {
-        let mut m = Self::title(p1, p2, vs_cpu);
+    pub fn select(departments: [Department; 2], variants: [u8; 2], vs_cpu: bool) -> Self {
+        let mut m = Self::title(departments, variants, vs_cpu);
         m.open_select();
         m
     }
@@ -101,6 +134,7 @@ impl Menu {
     fn open_select(&mut self) {
         self.screen = Screen::Select {
             cursor: [dept_index(self.initial[0]), dept_index(self.initial[1])],
+            variant: self.initial_variants,
             locked: [false; 2],
             launch_in: None,
         };
@@ -122,6 +156,7 @@ impl Menu {
             }
             Screen::Select {
                 cursor,
+                variant,
                 locked,
                 launch_in,
             } => {
@@ -138,16 +173,13 @@ impl Menu {
                             self.screen = Screen::Title;
                             return MenuOutcome::Stay;
                         }
-                    } else if !locked[active] {
-                        if inp.left || inp.up {
-                            cursor[active] = step_cursor(cursor[active], -1);
-                        }
-                        if inp.right || inp.down {
-                            cursor[active] = step_cursor(cursor[active], 1);
-                        }
-                        if inp.confirm {
-                            locked[active] = true;
-                        }
+                    } else {
+                        steer(
+                            inp,
+                            &mut cursor[active],
+                            &mut variant[active],
+                            &mut locked[active],
+                        );
                     }
                 } else {
                     for slot in 0..2 {
@@ -161,18 +193,7 @@ impl Menu {
                             }
                             continue;
                         }
-                        if locked[slot] {
-                            continue;
-                        }
-                        if inp.left || inp.up {
-                            cursor[slot] = step_cursor(cursor[slot], -1);
-                        }
-                        if inp.right || inp.down {
-                            cursor[slot] = step_cursor(cursor[slot], 1);
-                        }
-                        if inp.confirm {
-                            locked[slot] = true;
-                        }
+                        steer(inp, &mut cursor[slot], &mut variant[slot], &mut locked[slot]);
                     }
                 }
 
@@ -180,13 +201,15 @@ impl Menu {
                     let left = launch_in.get_or_insert(LAUNCH_DELAY_FRAMES);
                     *left = left.saturating_sub(1);
                     if *left == 0 {
+                        let departments = cursor.map(|i| Department::ALL[i]);
                         let outcome = MenuOutcome::StartMatch {
-                            p1: Department::ALL[cursor[0]],
-                            p2: Department::ALL[cursor[1]],
+                            departments,
+                            variants: *variant,
                             vs_cpu,
                         };
                         // Coming back to the menu later reopens the select screen unlocked.
-                        self.initial = [Department::ALL[cursor[0]], Department::ALL[cursor[1]]];
+                        self.initial = departments;
+                        self.initial_variants = *variant;
                         *locked = [false; 2];
                         *launch_in = None;
                         return outcome;
@@ -206,9 +229,12 @@ impl Menu {
             Screen::Title => self.draw_title(painter, avail, textures, stage_title, s),
             Screen::Select {
                 cursor,
+                variant,
                 locked,
                 launch_in,
-            } => self.draw_select(painter, avail, textures, s, *cursor, *locked, *launch_in),
+            } => self.draw_select(
+                painter, avail, textures, s, *cursor, *variant, *locked, *launch_in,
+            ),
         }
     }
 
@@ -309,6 +335,7 @@ impl Menu {
                 painter,
                 textures,
                 *dept,
+                (i % VARIANT_COUNT as usize) as u8,
                 Pos2::new(x, floor_y),
                 1.25 * s,
                 facing,
@@ -343,6 +370,7 @@ impl Menu {
         textures: &StageTextures,
         s: f32,
         cursor: [usize; 2],
+        variant: [u8; 2],
         locked: [bool; 2],
         launch_in: Option<u16>,
     ) {
@@ -389,12 +417,23 @@ impl Menu {
                 CornerRadius::same(2),
                 suit,
             );
+            let p1_here = cursor[0] == i;
+            let p2_here = show_p2 && cursor[1] == i;
+            // A card shows the version the player hovering it has chosen.
+            let card_variant = if p1_here {
+                variant[0]
+            } else if p2_here {
+                variant[1]
+            } else {
+                0
+            };
             // Clip the mini fighter to the card so tall art doesn't spill over the title.
             let clipped = painter.with_clip_rect(rect.shrink(2.0));
             draw_dept_fighter(
                 &clipped,
                 textures,
                 *dept,
+                card_variant,
                 Pos2::new(rect.center().x, rect.bottom() - 28.0 * s),
                 0.95 * s,
                 Facing::Right,
@@ -417,8 +456,6 @@ impl Menu {
                 Color32::WHITE,
             );
 
-            let p1_here = cursor[0] == i;
-            let p2_here = show_p2 && cursor[1] == i;
             let pulse = 0.6 + 0.4 * ((self.tick as f32) * 0.15).sin().abs();
             let mut border = Stroke::new(1.0, Color32::from_rgba_unmultiplied(aura.r(), aura.g(), aura.b(), 90));
             if p1_here && p2_here {
@@ -473,6 +510,7 @@ impl Menu {
             0,
             "PLAYER 1",
             Department::ALL[cursor[0]],
+            variant[0],
             locked[0],
             true,
         );
@@ -484,6 +522,7 @@ impl Menu {
             1,
             p2_label,
             Department::ALL[cursor[1]],
+            variant[1],
             locked[1],
             show_p2,
         );
@@ -506,9 +545,9 @@ impl Menu {
         }
 
         let hint = if self.vs_cpu {
-            "←/→ (A/D, stick, D-pad) choose  ·  J / Enter / Ⓐ select  ·  K / Esc / Ⓑ back"
+            "←/→ (A/D, stick, D-pad) choose  ·  ↑/↓ (W/S) version  ·  J / Enter / Ⓐ select  ·  K / Esc / Ⓑ back"
         } else {
-            "P1: A/D choose · J/Enter select · K/Esc back    P2: ←/→ choose · , select · . back    Pad: stick · Ⓐ select · Ⓑ back"
+            "P1: A/D choose · W/S version · J/Enter select · K/Esc back    P2: ←/→ choose · ↑/↓ version · , select · . back    Pad: stick ←/→ choose · ↑/↓ version · Ⓐ select · Ⓑ back"
         };
         draw_footer(painter, avail, s, hint);
     }
@@ -523,6 +562,7 @@ impl Menu {
         slot: u8,
         label: &str,
         dept: Department,
+        variant: u8,
         locked: bool,
         active: bool,
     ) {
@@ -571,6 +611,7 @@ impl Menu {
             &painter.with_clip_rect(preview.shrink(2.0)),
             textures,
             dept,
+            variant,
             Pos2::new(preview.center().x, preview.bottom() - 24.0 * s),
             figure_scale,
             if slot == 0 { Facing::Right } else { Facing::Left },
@@ -586,6 +627,20 @@ impl Menu {
                 accent,
             );
         }
+        // Version picker under the figure: "▲ VERSION 1 ▼" while choosing.
+        let version = format!("VERSION {}", variant + 1);
+        let version_text = if locked {
+            version
+        } else {
+            format!("▲ {version} ▼")
+        };
+        painter.text(
+            Pos2::new(preview.center().x, preview.bottom() - 10.0 * s),
+            Align2::CENTER_CENTER,
+            version_text,
+            FontId::new(12.0 * s, FontFamily::Monospace),
+            if locked { DIM_TEXT } else { accent },
+        );
 
         // Info column
         let info = if slot == 0 {
@@ -756,13 +811,14 @@ fn stat_rows(st: &FighterStats) -> [StatRow; 5] {
     ]
 }
 
-/// Draws an idle fighter of `dept` with its feet at `feet`. `scale` is screen pixels per stage
+/// Draws an idle fighter of `dept` in art version `variant` with its feet at `feet`. `scale` is screen pixels per stage
 /// unit. `tag` is `(slot, is_cpu)` to show a P1/P2/CPU tag above the head.
 #[allow(clippy::too_many_arguments)]
 fn draw_dept_fighter(
     painter: &Painter,
     textures: &StageTextures,
     dept: Department,
+    variant: u8,
     feet: Pos2,
     scale: f32,
     facing: Facing,
@@ -772,6 +828,7 @@ fn draw_dept_fighter(
     let (slot, is_cpu) = tag.unwrap_or((0, false));
     let mut f = FighterState::new(slot, dept, CoreVec2::new(0.0, 0.0), facing);
     f.anim_tick = tick;
+    f.variant = variant;
     let tf = StageTransform {
         canvas_rect: Rect::from_min_size(feet, Vec2::ZERO),
         scale,
@@ -839,7 +896,7 @@ mod tests {
 
     #[test]
     fn two_players_pick_their_own_departments() {
-        let mut m = Menu::title(Department::Engineering, Department::Finance, false);
+        let mut m = Menu::title([Department::Engineering, Department::Finance], [0, 0], false);
         m.update([press(|m| m.confirm = true), MenuInput::default()]);
         // P1 moves right twice (Engineering -> Finance -> Sales), P2 moves left once (Finance -> Engineering).
         m.update([press(|m| m.right = true), press(|m| m.left = true)]);
@@ -848,8 +905,8 @@ mod tests {
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
-                p1: Department::Sales,
-                p2: Department::Engineering,
+                departments: [Department::Sales, Department::Engineering],
+                variants: [0, 0],
                 vs_cpu: false,
             }
         );
@@ -857,7 +914,7 @@ mod tests {
 
     #[test]
     fn vs_cpu_has_player_one_pick_both_and_back_undoes_a_pick() {
-        let mut m = Menu::title(Department::Engineering, Department::Finance, false);
+        let mut m = Menu::title([Department::Engineering, Department::Finance], [0, 0], false);
         // Switch the title option to 1P vs CPU, then confirm.
         m.update([press(|m| m.down = true), MenuInput::default()]);
         m.update([press(|m| m.confirm = true), MenuInput::default()]);
@@ -870,8 +927,8 @@ mod tests {
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
-                p1: Department::Marketing,
-                p2: Department::Sales,
+                departments: [Department::Marketing, Department::Sales],
+                variants: [0, 0],
                 vs_cpu: true,
             }
         );
@@ -879,9 +936,28 @@ mod tests {
 
     #[test]
     fn back_from_an_unlocked_select_returns_to_the_title() {
-        let mut m = Menu::select(Department::Sales, Department::HrLegal, false);
+        let mut m = Menu::select([Department::Sales, Department::HrLegal], [0, 0], false);
         m.update([MenuInput::default(), press(|m| m.back = true)]);
         assert_eq!(m.screen, Screen::Title);
+    }
+
+    #[test]
+    fn up_down_switch_versions_without_moving_the_cursor() {
+        let mut m = Menu::select([Department::Engineering, Department::Finance], [0, 1], false);
+        // P1 flips to version 2; P2 flips back to version 1 (wrapping either way).
+        m.update([press(|m| m.down = true), press(|m| m.up = true)]);
+        m.update([press(|m| m.confirm = true), press(|m| m.confirm = true)]);
+        assert_eq!(
+            run_until_start(&mut m),
+            MenuOutcome::StartMatch {
+                departments: [Department::Engineering, Department::Finance],
+                variants: [1, 0],
+                vs_cpu: false,
+            }
+        );
+        // Reopening the select screen keeps the chosen versions.
+        m.open_select();
+        assert!(matches!(m.screen, Screen::Select { variant: [1, 0], .. }));
     }
 
     #[test]

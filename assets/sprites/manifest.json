@@ -71,9 +71,10 @@
     }
   },
   "characters": {
-    "engineering": {
+    "engineering_v1": {
       "department": "engineering",
-      "file": "engineering.png",
+      "variant": 1,
+      "file": "engineering_v1.png",
       "atlas_size_px": [
         1280,
         448
@@ -341,9 +342,281 @@
         }
       ]
     },
-    "finance": {
+    "engineering_v2": {
+      "department": "engineering",
+      "variant": 2,
+      "file": "engineering_v2.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            86,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            72,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            92,
+            146
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            58
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            88,
+            146
+          ],
+          "content_offset_in_cell_px": [
+            75,
+            58
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            113,
+            143
+          ],
+          "content_offset_in_cell_px": [
+            56,
+            61
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            95,
+            145
+          ],
+          "content_offset_in_cell_px": [
+            67,
+            53
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            87,
+            146
+          ],
+          "content_offset_in_cell_px": [
+            74,
+            58
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            123,
+            148
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            56
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            137,
+            141
+          ],
+          "content_offset_in_cell_px": [
+            52,
+            63
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            93,
+            154
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            50
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            152,
+            49
+          ],
+          "content_offset_in_cell_px": [
+            37,
+            155
+          ]
+        }
+      ]
+    },
+    "finance_v1": {
       "department": "finance",
-      "file": "finance.png",
+      "variant": 1,
+      "file": "finance_v1.png",
       "atlas_size_px": [
         1280,
         448
@@ -611,9 +884,281 @@
         }
       ]
     },
-    "sales": {
+    "finance_v2": {
+      "department": "finance",
+      "variant": 2,
+      "file": "finance_v2.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            92,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            94,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            55
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            92,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            55
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            90,
+            148
+          ],
+          "content_offset_in_cell_px": [
+            69,
+            56
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            125,
+            121
+          ],
+          "content_offset_in_cell_px": [
+            61,
+            77
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            87,
+            146
+          ],
+          "content_offset_in_cell_px": [
+            74,
+            58
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            116,
+            148
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            56
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            128,
+            134
+          ],
+          "content_offset_in_cell_px": [
+            42,
+            70
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            86,
+            151
+          ],
+          "content_offset_in_cell_px": [
+            71,
+            53
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            149,
+            47
+          ],
+          "content_offset_in_cell_px": [
+            38,
+            157
+          ]
+        }
+      ]
+    },
+    "sales_v1": {
       "department": "sales",
-      "file": "sales.png",
+      "variant": 1,
+      "file": "sales_v1.png",
       "atlas_size_px": [
         1280,
         448
@@ -881,9 +1426,552 @@
         }
       ]
     },
-    "hr_legal": {
+    "sales_v2": {
+      "department": "sales",
+      "variant": 2,
+      "file": "sales_v2.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            91,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            90,
+            147
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            57
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            108,
+            146
+          ],
+          "content_offset_in_cell_px": [
+            60,
+            58
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            110,
+            148
+          ],
+          "content_offset_in_cell_px": [
+            58,
+            56
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            90,
+            158
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            40
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            90,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            55
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            123,
+            150
+          ],
+          "content_offset_in_cell_px": [
+            72,
+            54
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            112,
+            158
+          ],
+          "content_offset_in_cell_px": [
+            58,
+            46
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            102,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            64,
+            55
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            160,
+            50
+          ],
+          "content_offset_in_cell_px": [
+            32,
+            154
+          ]
+        }
+      ]
+    },
+    "hr_legal_v1": {
       "department": "hr_legal",
-      "file": "hr_legal.png",
+      "variant": 1,
+      "file": "hr_legal_v1.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            90,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            74,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            86,
+            145
+          ],
+          "content_offset_in_cell_px": [
+            80,
+            59
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            74,
+            155
+          ],
+          "content_offset_in_cell_px": [
+            78,
+            49
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            81,
+            155
+          ],
+          "content_offset_in_cell_px": [
+            75,
+            49
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            113,
+            122
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            76
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            81,
+            150
+          ],
+          "content_offset_in_cell_px": [
+            76,
+            54
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            121,
+            147
+          ],
+          "content_offset_in_cell_px": [
+            71,
+            57
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            157,
+            135
+          ],
+          "content_offset_in_cell_px": [
+            38,
+            69
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            86,
+            147
+          ],
+          "content_offset_in_cell_px": [
+            73,
+            57
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            146,
+            39
+          ],
+          "content_offset_in_cell_px": [
+            45,
+            165
+          ]
+        }
+      ]
+    },
+    "hr_legal_v2": {
+      "department": "hr_legal",
+      "variant": 2,
+      "file": "hr_legal_v2.png",
       "atlas_size_px": [
         1280,
         448
@@ -1151,9 +2239,10 @@
         }
       ]
     },
-    "corporate": {
+    "corporate_v1": {
       "department": "corporate",
-      "file": "corporate.png",
+      "variant": 1,
+      "file": "corporate_v1.png",
       "atlas_size_px": [
         1280,
         448
@@ -1421,9 +2510,281 @@
         }
       ]
     },
-    "marketing": {
+    "corporate_v2": {
+      "department": "corporate",
+      "variant": 2,
+      "file": "corporate_v2.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            89,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            88,
+            148
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            56
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            104,
+            145
+          ],
+          "content_offset_in_cell_px": [
+            60,
+            59
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            105,
+            147
+          ],
+          "content_offset_in_cell_px": [
+            60,
+            57
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            87,
+            157
+          ],
+          "content_offset_in_cell_px": [
+            69,
+            41
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            88,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            68,
+            55
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            119,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            55
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            147,
+            157
+          ],
+          "content_offset_in_cell_px": [
+            46,
+            47
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            91,
+            151
+          ],
+          "content_offset_in_cell_px": [
+            67,
+            53
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            145,
+            46
+          ],
+          "content_offset_in_cell_px": [
+            40,
+            158
+          ]
+        }
+      ]
+    },
+    "marketing_v1": {
       "department": "marketing",
-      "file": "marketing.png",
+      "variant": 1,
+      "file": "marketing_v1.png",
       "atlas_size_px": [
         1280,
         448
@@ -1687,6 +3048,277 @@
           "content_offset_in_cell_px": [
             37,
             154
+          ]
+        }
+      ]
+    },
+    "marketing_v2": {
+      "department": "marketing",
+      "variant": 2,
+      "file": "marketing_v2.png",
+      "atlas_size_px": [
+        1280,
+        448
+      ],
+      "frames": [
+        {
+          "name": "idle_0",
+          "index": 0,
+          "col": 0,
+          "row": 0,
+          "cell_rect_px": [
+            0,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.0,
+            0.2,
+            0.5
+          ],
+          "content_size_px": [
+            86,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            69,
+            52
+          ]
+        },
+        {
+          "name": "idle_1",
+          "index": 1,
+          "col": 1,
+          "row": 0,
+          "cell_rect_px": [
+            256,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.0,
+            0.4,
+            0.5
+          ],
+          "content_size_px": [
+            85,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            55
+          ]
+        },
+        {
+          "name": "move_0",
+          "index": 2,
+          "col": 2,
+          "row": 0,
+          "cell_rect_px": [
+            512,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.0,
+            0.6,
+            0.5
+          ],
+          "content_size_px": [
+            100,
+            147
+          ],
+          "content_offset_in_cell_px": [
+            62,
+            57
+          ]
+        },
+        {
+          "name": "move_1",
+          "index": 3,
+          "col": 3,
+          "row": 0,
+          "cell_rect_px": [
+            768,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.0,
+            0.8,
+            0.5
+          ],
+          "content_size_px": [
+            104,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            60,
+            55
+          ]
+        },
+        {
+          "name": "jump",
+          "index": 4,
+          "col": 4,
+          "row": 0,
+          "cell_rect_px": [
+            1024,
+            0,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.0,
+            1.0,
+            0.5
+          ],
+          "content_size_px": [
+            84,
+            157
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            41
+          ]
+        },
+        {
+          "name": "block",
+          "index": 5,
+          "col": 0,
+          "row": 1,
+          "cell_rect_px": [
+            0,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.0,
+            0.5,
+            0.2,
+            1.0
+          ],
+          "content_size_px": [
+            86,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            70,
+            55
+          ]
+        },
+        {
+          "name": "light_attack",
+          "index": 6,
+          "col": 1,
+          "row": 1,
+          "cell_rect_px": [
+            256,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.2,
+            0.5,
+            0.4,
+            1.0
+          ],
+          "content_size_px": [
+            114,
+            149
+          ],
+          "content_offset_in_cell_px": [
+            71,
+            55
+          ]
+        },
+        {
+          "name": "heavy_special",
+          "index": 7,
+          "col": 2,
+          "row": 1,
+          "cell_rect_px": [
+            512,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.4,
+            0.5,
+            0.6,
+            1.0
+          ],
+          "content_size_px": [
+            149,
+            152
+          ],
+          "content_offset_in_cell_px": [
+            53,
+            52
+          ]
+        },
+        {
+          "name": "hit",
+          "index": 8,
+          "col": 3,
+          "row": 1,
+          "cell_rect_px": [
+            768,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.6,
+            0.5,
+            0.8,
+            1.0
+          ],
+          "content_size_px": [
+            93,
+            147
+          ],
+          "content_offset_in_cell_px": [
+            66,
+            57
+          ]
+        },
+        {
+          "name": "ko",
+          "index": 9,
+          "col": 4,
+          "row": 1,
+          "cell_rect_px": [
+            1024,
+            224,
+            256,
+            224
+          ],
+          "uv_rect": [
+            0.8,
+            0.5,
+            1.0,
+            1.0
+          ],
+          "content_size_px": [
+            150,
+            45
+          ],
+          "content_offset_in_cell_px": [
+            37,
+            159
           ]
         }
       ]

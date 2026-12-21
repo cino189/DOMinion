@@ -5,7 +5,9 @@
 //! fighter's feet), so drawing a frame is "put the cell's anchor on `FighterState::pos`".
 
 use anyhow::{anyhow, Context, Result};
-use dom_fighter_core::fighter::{Department, Facing, FighterState, FighterStatus, Pose};
+use dom_fighter_core::fighter::{
+    Department, Facing, FighterState, FighterStatus, Pose, VARIANT_COUNT,
+};
 use egui::{
     Color32, Context as EguiContext, Mesh, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
 };
@@ -18,12 +20,18 @@ const MANIFEST_JSON: &str = include_str!("../../../assets/sprites/manifest.json"
 
 fn embedded_atlas(file: &str) -> Option<&'static [u8]> {
     Some(match file {
-        "engineering.png" => include_bytes!("../../../assets/sprites/engineering.png"),
-        "finance.png" => include_bytes!("../../../assets/sprites/finance.png"),
-        "sales.png" => include_bytes!("../../../assets/sprites/sales.png"),
-        "hr_legal.png" => include_bytes!("../../../assets/sprites/hr_legal.png"),
-        "corporate.png" => include_bytes!("../../../assets/sprites/corporate.png"),
-        "marketing.png" => include_bytes!("../../../assets/sprites/marketing.png"),
+        "engineering_v1.png" => include_bytes!("../../../assets/sprites/engineering_v1.png"),
+        "engineering_v2.png" => include_bytes!("../../../assets/sprites/engineering_v2.png"),
+        "finance_v1.png" => include_bytes!("../../../assets/sprites/finance_v1.png"),
+        "finance_v2.png" => include_bytes!("../../../assets/sprites/finance_v2.png"),
+        "sales_v1.png" => include_bytes!("../../../assets/sprites/sales_v1.png"),
+        "sales_v2.png" => include_bytes!("../../../assets/sprites/sales_v2.png"),
+        "hr_legal_v1.png" => include_bytes!("../../../assets/sprites/hr_legal_v1.png"),
+        "hr_legal_v2.png" => include_bytes!("../../../assets/sprites/hr_legal_v2.png"),
+        "corporate_v1.png" => include_bytes!("../../../assets/sprites/corporate_v1.png"),
+        "corporate_v2.png" => include_bytes!("../../../assets/sprites/corporate_v2.png"),
+        "marketing_v1.png" => include_bytes!("../../../assets/sprites/marketing_v1.png"),
+        "marketing_v2.png" => include_bytes!("../../../assets/sprites/marketing_v2.png"),
         _ => return None,
     })
 }
@@ -56,9 +64,16 @@ struct PoseAnimation {
 #[derive(Deserialize)]
 struct Character {
     department: String,
+    /// 1-based art version, as shown to players ("Version 1", "Version 2").
+    #[serde(default = "default_variant")]
+    variant: u8,
     file: String,
     atlas_size_px: [f32; 2],
     frames: Vec<Frame>,
+}
+
+fn default_variant() -> u8 {
+    1
 }
 
 #[derive(Deserialize)]
@@ -84,7 +99,8 @@ pub struct FighterSprites {
     anchor: Vec2,
     reference_height: f32,
     art_faces_right: bool,
-    departments: HashMap<Department, DepartmentSprites>,
+    /// Keyed by department and 0-based variant (`FighterState::variant`).
+    departments: HashMap<(Department, u8), DepartmentSprites>,
 }
 
 fn pose_key(pose: Pose) -> &'static str {
@@ -132,8 +148,8 @@ impl FighterSprites {
         let mut departments = HashMap::new();
         for (key, ch) in &manifest.characters {
             match Self::load_department(ctx, &manifest, ch, options) {
-                Ok((dept, sprites)) => {
-                    departments.insert(dept, sprites);
+                Ok((key, sprites)) => {
+                    departments.insert(key, sprites);
                 }
                 Err(e) => eprintln!("fighter sprites: skipping '{key}': {e:#}"),
             }
@@ -153,9 +169,13 @@ impl FighterSprites {
         manifest: &Manifest,
         ch: &Character,
         options: TextureOptions,
-    ) -> Result<(Department, DepartmentSprites)> {
+    ) -> Result<((Department, u8), DepartmentSprites)> {
         let dept = Department::from_slug(&ch.department)
             .ok_or_else(|| anyhow!("unknown department '{}'", ch.department))?;
+        if ch.variant == 0 || ch.variant > VARIANT_COUNT {
+            return Err(anyhow!("variant {} is out of range 1..={VARIANT_COUNT}", ch.variant));
+        }
+        let variant = ch.variant - 1;
         let bytes = embedded_atlas(&ch.file)
             .ok_or_else(|| anyhow!("atlas '{}' is not embedded", ch.file))?;
         let rgba = image::load_from_memory(bytes)
@@ -213,9 +233,9 @@ impl FighterSprites {
 
         let size = [rgba.width() as usize, rgba.height() as usize];
         let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-        let texture = ctx.load_texture(format!("fighter_{}", ch.department), image, options);
+        let texture = ctx.load_texture(format!("fighter_{}_v{}", ch.department, ch.variant), image, options);
         Ok((
-            dept,
+            (dept, variant),
             DepartmentSprites {
                 texture,
                 animations,
@@ -233,7 +253,7 @@ impl FighterSprites {
         pose: Pose,
         flash: bool,
     ) -> bool {
-        let Some(dept) = self.departments.get(&f.department) else {
+        let Some(dept) = self.sprites_for(f) else {
             return false;
         };
         let Some(anim) = dept
@@ -298,8 +318,15 @@ impl FighterSprites {
         tf.pt(f.pos).y - self.reference_height * k * tf.scale
     }
 
-    pub fn has(&self, dept: Department) -> bool {
-        self.departments.contains_key(&dept)
+    /// The art for `f`'s department and version, falling back to version 1 if that one is missing.
+    fn sprites_for(&self, f: &FighterState) -> Option<&DepartmentSprites> {
+        self.departments
+            .get(&(f.department, f.variant))
+            .or_else(|| self.departments.get(&(f.department, 0)))
+    }
+
+    pub fn has(&self, f: &FighterState) -> bool {
+        self.sprites_for(f).is_some()
     }
 }
 
@@ -313,29 +340,47 @@ mod tests {
         let sprites = FighterSprites::load(&ctx).expect("sprite manifest loads");
         let manifest: Manifest = serde_json::from_str(MANIFEST_JSON).expect("manifest parses");
         for dept in Department::ALL {
-            // A department whose art hasn't been added yet (not in the manifest) is drawn
-            // procedurally; one that is listed must load completely.
-            let listed = manifest
-                .characters
-                .values()
-                .any(|ch| Department::from_slug(&ch.department) == Some(dept));
-            if !listed {
-                continue;
-            }
-            let d = sprites
-                .departments
-                .get(&dept)
-                .unwrap_or_else(|| panic!("{dept:?} has no sprite atlas"));
-            for pose in ALL_POSES {
-                let anim = d
-                    .animations
-                    .get(&pose)
-                    .unwrap_or_else(|| panic!("{dept:?} is missing {pose:?} frames"));
-                for uv in &anim.uvs {
-                    assert!(
-                        uv.min.x >= 0.0 && uv.max.x <= 1.0 && uv.min.y >= 0.0 && uv.max.y <= 1.0
-                    );
+            for variant in 0..VARIANT_COUNT {
+                // Art that hasn't been added yet (not in the manifest) falls back to version 1
+                // or the procedural fighter; anything that is listed must load completely.
+                let listed = manifest.characters.values().any(|ch| {
+                    Department::from_slug(&ch.department) == Some(dept) && ch.variant == variant + 1
+                });
+                if !listed {
+                    continue;
                 }
+                let d = sprites
+                    .departments
+                    .get(&(dept, variant))
+                    .unwrap_or_else(|| panic!("{dept:?} v{} has no sprite atlas", variant + 1));
+                for pose in ALL_POSES {
+                    let anim = d.animations.get(&pose).unwrap_or_else(|| {
+                        panic!("{dept:?} v{} is missing {pose:?} frames", variant + 1)
+                    });
+                    for uv in &anim.uvs {
+                        assert!(
+                            uv.min.x >= 0.0
+                                && uv.max.x <= 1.0
+                                && uv.min.y >= 0.0
+                                && uv.max.y <= 1.0
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_department_has_every_version() {
+        let manifest: Manifest = serde_json::from_str(MANIFEST_JSON).expect("manifest parses");
+        for dept in Department::ALL {
+            for v in 1..=VARIANT_COUNT {
+                let ch = manifest
+                    .characters
+                    .values()
+                    .find(|ch| Department::from_slug(&ch.department) == Some(dept) && ch.variant == v)
+                    .unwrap_or_else(|| panic!("{dept:?} has no version {v}"));
+                assert!(embedded_atlas(&ch.file).is_some(), "{} is not embedded", ch.file);
             }
         }
     }

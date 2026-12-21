@@ -62,6 +62,14 @@ struct PlayArgs {
     #[arg(long, default_value = "finance")]
     p2: String,
 
+    /// Player 1 art version (1 or 2). Preselected on the character select screen.
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
+    p1_version: u8,
+
+    /// Player 2 / CPU art version (1 or 2). Preselected on the character select screen.
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
+    p2_version: u8,
+
     /// Preselect 1P vs CPU mode instead of local 2-player (also toggleable with F2 / Back)
     #[arg(long)]
     cpu: bool,
@@ -85,6 +93,8 @@ fn main() -> Result<()> {
                     stage_bundle: args.output,
                     p1: "engineering".to_string(),
                     p2: "finance".to_string(),
+                    p1_version: 1,
+                    p2_version: 1,
                     cpu: false,
                     quick: false,
                     debug_hitboxes: false,
@@ -169,7 +179,7 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
         }
     }
 
-    let state = MatchState::new(manifest, p1_dept, p2_dept, args.cpu);
+    let mut state = MatchState::new(manifest, p1_dept, p2_dept, args.cpu);
     let win_w = state.manifest.viewport_width.clamp(960.0, 1440.0);
     let win_h = state.manifest.viewport_height.clamp(600.0, 900.0);
     let title = format!("DOM Fighter — {}", state.manifest.title);
@@ -182,7 +192,10 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
     };
 
     let debug_hitboxes = args.debug_hitboxes;
-    let menu = (!args.quick).then(|| Menu::title(p1_dept, p2_dept, args.cpu));
+    let variants = [args.p1_version - 1, args.p2_version - 1];
+    state.fighters[0].variant = variants[0];
+    state.fighters[1].variant = variants[1];
+    let menu = (!args.quick).then(|| Menu::title([p1_dept, p2_dept], variants, args.cpu));
     let pending_images = PendingStageImages {
         bg_image,
         raw_sprites,
@@ -257,9 +270,10 @@ struct DomFighterApp {
 
 impl DomFighterApp {
     fn open_character_select(&mut self) {
+        let [f0, f1] = &self.state.fighters;
         self.menu = Some(Menu::select(
-            self.state.fighters[0].department,
-            self.state.fighters[1].department,
+            [f0.department, f1.department],
+            [f0.variant, f1.variant],
             self.state.p2_ai_enabled,
         ));
     }
@@ -291,9 +305,16 @@ impl DomFighterApp {
         let Some(menu) = self.menu.as_mut() else {
             return;
         };
-        if let MenuOutcome::StartMatch { p1, p2, vs_cpu } = menu.update(input) {
+        if let MenuOutcome::StartMatch {
+            departments: [p1, p2],
+            variants,
+            vs_cpu,
+        } = menu.update(input)
+        {
             self.menu = None;
             self.state.p2_ai_enabled = vs_cpu;
+            self.state.fighters[0].variant = variants[0];
+            self.state.fighters[1].variant = variants[1];
             self.state.restart_match(p1, p2);
             self.accumulator = 0.0;
         }

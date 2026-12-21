@@ -615,7 +615,7 @@ fn draw_fighter(
         suit_col
     };
 
-    let sprites = textures.fighters.as_ref().filter(|fs| fs.has(f.department));
+    let sprites = textures.fighters.as_ref().filter(|fs| fs.has(f));
     if let Some(fs) = sprites {
         fs.draw(painter, tf, f, pose, flash_white);
         if pose == Pose::Ko {

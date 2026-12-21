@@ -20,7 +20,7 @@ Or play an existing stage bundle directly:
 ```bash
 cargo run -- play stages/demo_stage --p1 engineering --p2 finance
 ```
-The game opens on a **title screen** (choose **2 Players** or **1P vs CPU**), then a **character select** screen. It shows each department's stats (health, walk, dash, jump, meter gain) and its special move with its cooldown. Each player moves their cursor and confirms. In 1P vs CPU, P1 picks their own department and then the CPU's. `--p1` / `--p2` / `--cpu` set what is preselected; add `--quick` to skip the menu and start the match right away.
+The game opens on a **title screen** (choose **2 Players** or **1P vs CPU**), then a **character select** screen. It shows each department's stats (health, walk, dash, jump, meter gain) and its special move with its cooldown. Each player moves their cursor left/right to choose a department, presses up/down to switch between its two art versions (Version 1 / Version 2, cosmetic only) and confirms. In 1P vs CPU, P1 picks their own department and then the CPU's. `--p1` / `--p2` / `--p1-version` / `--p2-version` / `--cpu` set what is preselected; add `--quick` to skip the menu and start the match right away.
 
 | Menu | Player 1 | Player 2 | Controller |
 | :--- | :--- | :--- | :--- |

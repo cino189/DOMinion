@@ -575,6 +575,9 @@ pub enum FighterStatus {
     Ko,
 }
 
+/// Number of art versions each department has.
+pub const VARIANT_COUNT: u8 = 2;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FighterState {
     pub slot: u8,
@@ -607,6 +610,9 @@ pub struct FighterState {
     pub thrown_by: Option<u8>,
     #[serde(default)]
     pub thrown_damage: f32,
+    /// Cosmetic art version (0 = version 1, 1 = version 2). Has no gameplay effect.
+    #[serde(default)]
+    pub variant: u8,
 }
 
 impl FighterState {
@@ -636,6 +642,7 @@ impl FighterState {
             confused_frames: 0,
             thrown_by: None,
             thrown_damage: 0.0,
+            variant: 0,
         }
     }
 
