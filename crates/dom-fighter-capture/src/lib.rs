@@ -134,12 +134,11 @@ fn normalize_target_url(target: &str) -> Result<(String, Option<PathBuf>)> {
         || target.starts_with("https://")
         || target.starts_with("file://")
     {
-        if target.starts_with("file://") {
-            if let Ok(u) = Url::parse(target) {
-                if let Ok(fp) = u.to_file_path() {
-                    return Ok((target.to_string(), Some(fp)));
-                }
-            }
+        if target.starts_with("file://")
+            && let Ok(u) = Url::parse(target)
+            && let Ok(fp) = u.to_file_path()
+        {
+            return Ok((target.to_string(), Some(fp)));
         }
         return Ok((target.to_string(), None));
     }
@@ -186,12 +185,11 @@ fn select_target_tab<'a>(
     }
 
     if let Some(url_str) = target_url {
-        if let Ok(parsed) = Url::parse(url_str) {
-            if let Some(host) = parsed.host_str() {
-                if let Some(t) = tabs.iter().find(|t| t.url.contains(host)) {
-                    return Ok(t);
-                }
-            }
+        if let Ok(parsed) = Url::parse(url_str)
+            && let Some(host) = parsed.host_str()
+            && let Some(t) = tabs.iter().find(|t| t.url.contains(host))
+        {
+            return Ok(t);
         }
         if let Some(t) = tabs.iter().find(|t| t.url == url_str) {
             return Ok(t);
@@ -320,10 +318,10 @@ pub fn run_capture(args: &CaptureArgs) -> Result<StageManifest> {
             }),
         )?;
 
-        if let Some(ref url_to_open) = target_url {
-            if chosen.url != *url_to_open {
-                session.call("Page.navigate", json!({ "url": url_to_open }))?;
-            }
+        if let Some(ref url_to_open) = target_url
+            && chosen.url != *url_to_open
+        {
+            session.call("Page.navigate", json!({ "url": url_to_open }))?;
         }
         wait_for_document_complete(&mut session, Duration::from_secs(20))?;
     }
@@ -349,10 +347,10 @@ pub fn run_capture(args: &CaptureArgs) -> Result<StageManifest> {
 fn wait_for_tabs(cdp_base_url: &str, timeout: Duration) -> Result<Vec<CdpTargetInfo>> {
     let start = Instant::now();
     while start.elapsed() < timeout {
-        if let Ok(tabs) = list_page_targets(cdp_base_url) {
-            if !tabs.is_empty() {
-                return Ok(tabs);
-            }
+        if let Ok(tabs) = list_page_targets(cdp_base_url)
+            && !tabs.is_empty()
+        {
+            return Ok(tabs);
         }
         thread::sleep(Duration::from_millis(120));
     }

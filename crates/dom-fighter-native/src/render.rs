@@ -780,21 +780,21 @@ fn draw_fighter(
         tag_col,
     );
     draw_status_effects(fonts, f, vec2(head_center.x, tag_y), s);
-    if let Some(prop) = f.held_prop {
-        if prop.kind == HeldPropKind::MeleeBar {
-            let pip_r = (3.0 * s).max(2.0);
-            let spacing = 8.5 * s;
-            let start_x =
-                head_center.x - spacing * (prop.max_durability.saturating_sub(1) as f32) * 0.5;
-            let pip_y = tag_y - 14.0 * s;
-            for i in 0..prop.max_durability {
-                let cx = start_x + i as f32 * spacing;
-                let center = vec2(cx, pip_y);
-                if i < prop.durability {
-                    fill_circle(center, pip_r, rgb(105, 250, 175));
-                } else {
-                    stroke_circle(center, pip_r, Stroke::new(1.2, rgba(150, 175, 195, 150)));
-                }
+    if let Some(prop) = f.held_prop
+        && prop.kind == HeldPropKind::MeleeBar
+    {
+        let pip_r = (3.0 * s).max(2.0);
+        let spacing = 8.5 * s;
+        let start_x =
+            head_center.x - spacing * (prop.max_durability.saturating_sub(1) as f32) * 0.5;
+        let pip_y = tag_y - 14.0 * s;
+        for i in 0..prop.max_durability {
+            let cx = start_x + i as f32 * spacing;
+            let center = vec2(cx, pip_y);
+            if i < prop.durability {
+                fill_circle(center, pip_r, rgb(105, 250, 175));
+            } else {
+                stroke_circle(center, pip_r, Stroke::new(1.2, rgba(150, 175, 195, 150)));
             }
         }
     }

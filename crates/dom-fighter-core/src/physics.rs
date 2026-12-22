@@ -197,12 +197,14 @@ impl DomPhysicsWorld {
         // 2. Static DOM platforms & destructible HazardProp tables
         let mut static_object_bodies = BTreeMap::new();
         for obj in objects {
-            if obj.intact && !obj.dislodged && !obj.locked_in_parent && obj.data.physics.solid {
-                if let Some(bid) =
+            if obj.intact
+                && !obj.dislodged
+                && !obj.locked_in_parent
+                && obj.data.physics.solid
+                && let Some(bid) =
                     Self::create_static_dom_body(&mut world, obj, manifest.viewport_width)
-                {
-                    static_object_bodies.insert(obj.data.id, bid);
-                }
+            {
+                static_object_bodies.insert(obj.data.id, bid);
             }
         }
 
@@ -380,10 +382,10 @@ impl DomPhysicsWorld {
     }
 
     pub fn remove_static_object(&mut self, object_id: u32) {
-        if let Some(bid) = self.static_object_bodies.remove(&object_id) {
-            if body_is_valid(&self.world, bid) {
-                destroy_body(&mut self.world, bid);
-            }
+        if let Some(bid) = self.static_object_bodies.remove(&object_id)
+            && body_is_valid(&self.world, bid)
+        {
+            destroy_body(&mut self.world, bid);
         }
     }
 
@@ -440,10 +442,10 @@ impl DomPhysicsWorld {
     }
 
     pub fn remove_loose_prop(&mut self, object_id: u32) {
-        if let Some((bid, _, _)) = self.loose_prop_bodies.remove(&object_id) {
-            if body_is_valid(&self.world, bid) {
-                destroy_body(&mut self.world, bid);
-            }
+        if let Some((bid, _, _)) = self.loose_prop_bodies.remove(&object_id)
+            && body_is_valid(&self.world, bid)
+        {
+            destroy_body(&mut self.world, bid);
         }
     }
 
@@ -506,10 +508,10 @@ impl DomPhysicsWorld {
     }
 
     pub fn remove_thrown_prop(&mut self, proj_uid: u64) {
-        if let Some((bid, _)) = self.thrown_prop_bodies.remove(&proj_uid) {
-            if body_is_valid(&self.world, bid) {
-                destroy_body(&mut self.world, bid);
-            }
+        if let Some((bid, _)) = self.thrown_prop_bodies.remove(&proj_uid)
+            && body_is_valid(&self.world, bid)
+        {
+            destroy_body(&mut self.world, bid);
         }
     }
 
@@ -568,10 +570,10 @@ impl DomPhysicsWorld {
     }
 
     pub fn remove_fragment(&mut self, frag_uid: u64) {
-        if let Some((bid, _)) = self.fragment_bodies.remove(&frag_uid) {
-            if body_is_valid(&self.world, bid) {
-                destroy_body(&mut self.world, bid);
-            }
+        if let Some((bid, _)) = self.fragment_bodies.remove(&frag_uid)
+            && body_is_valid(&self.world, bid)
+        {
+            destroy_body(&mut self.world, bid);
         }
     }
 
@@ -834,15 +836,15 @@ impl DomPhysicsWorld {
         };
 
         for (primary, secondary) in [(tag_a, tag_b), (tag_b, tag_a)] {
-            if let ShapeTag::ThrownProp(proj_uid) = primary {
-                if let Some(target) = map_other(secondary) {
-                    out.thrown_impacts.push(ThrownPropImpact {
-                        proj_uid,
-                        target,
-                        point_px: maybe_pt.unwrap_or(Vec2::ZERO),
-                        approach_speed_px: speed_px,
-                    });
-                }
+            if let ShapeTag::ThrownProp(proj_uid) = primary
+                && let Some(target) = map_other(secondary)
+            {
+                out.thrown_impacts.push(ThrownPropImpact {
+                    proj_uid,
+                    target,
+                    point_px: maybe_pt.unwrap_or(Vec2::ZERO),
+                    approach_speed_px: speed_px,
+                });
             }
         }
     }

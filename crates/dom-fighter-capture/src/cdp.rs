@@ -63,20 +63,19 @@ pub fn http_get_raw(endpoint_url: &str) -> Result<String> {
             Ok(0) => break,
             Ok(n) => {
                 buf.extend_from_slice(&chunk[..n]);
-                if header_end.is_none() {
-                    if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
-                        let end = pos + 4;
-                        header_end = Some(end);
-                        let headers_str = String::from_utf8_lossy(&buf[..pos]);
-                        for line in headers_str.lines() {
-                            let lower = line.to_ascii_lowercase();
-                            if let Some(rest) = lower.strip_prefix("content-length:") {
-                                expected_body_len = rest.trim().parse::<usize>().ok();
-                            } else if lower.contains("transfer-encoding:")
-                                && lower.contains("chunked")
-                            {
-                                is_chunked = true;
-                            }
+                if header_end.is_none()
+                    && let Some(pos) = find_subslice(&buf, b"\r\n\r\n")
+                {
+                    let end = pos + 4;
+                    header_end = Some(end);
+                    let headers_str = String::from_utf8_lossy(&buf[..pos]);
+                    for line in headers_str.lines() {
+                        let lower = line.to_ascii_lowercase();
+                        if let Some(rest) = lower.strip_prefix("content-length:") {
+                            expected_body_len = rest.trim().parse::<usize>().ok();
+                        } else if lower.contains("transfer-encoding:") && lower.contains("chunked")
+                        {
+                            is_chunked = true;
                         }
                     }
                 }

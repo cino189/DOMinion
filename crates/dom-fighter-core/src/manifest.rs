@@ -350,10 +350,10 @@ impl StageManifest {
         let container_ids: Vec<u32> = containers.iter().map(|c| c.0).collect();
 
         for obj in &mut self.objects {
-            if let Some(pid) = obj.parent_id {
-                if !container_ids.contains(&pid) {
-                    obj.parent_id = None;
-                }
+            if let Some(pid) = obj.parent_id
+                && !container_ids.contains(&pid)
+            {
+                obj.parent_id = None;
             }
             if obj.parent_id.is_none()
                 && !obj.is_destructible_container()

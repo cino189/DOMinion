@@ -600,11 +600,11 @@ impl MatchState {
                 }
                 let _ = self.step_box2d_world(false);
                 if frames_left <= 1 {
-                    if let Some(w) = winner_slot {
-                        if self.fighters[w as usize].rounds_won >= ROUNDS_TO_WIN {
-                            self.phase = RoundPhase::MatchOver { winner_slot: w };
-                            return;
-                        }
+                    if let Some(w) = winner_slot
+                        && self.fighters[w as usize].rounds_won >= ROUNDS_TO_WIN
+                    {
+                        self.phase = RoundPhase::MatchOver { winner_slot: w };
+                        return;
                     }
                     self.round_number = self.round_number.saturating_add(1);
                     self.start_round();
@@ -753,107 +753,102 @@ impl MatchState {
             let post_speed = self.objects[idx].dynamic_vel.length();
             let effective_speed = pre_vel.length().max(post_speed);
 
-            if allow_prop_fighter_hits {
-                if let Some(owner) = self.objects[idx].hazard_owner {
-                    for enemy_slot in self.living_opponents(owner as usize) {
-                        let prop_rect = self.objects[idx].world_rect();
-                        let box2d_impact = events
-                            .loose_fighter_impacts
-                            .iter()
-                            .filter(|&&(imp_oid, slot, _, _)| {
-                                imp_oid == oid && slot as usize == enemy_slot
-                            })
-                            .max_by(|a, b| a.3.total_cmp(&b.3));
-                        let aabb_hit = self.fighters[enemy_slot]
-                            .hurtbox()
-                            .map(|h| prop_rect.intersects(h.rect))
-                            .unwrap_or(false);
+            if allow_prop_fighter_hits && let Some(owner) = self.objects[idx].hazard_owner {
+                for enemy_slot in self.living_opponents(owner as usize) {
+                    let prop_rect = self.objects[idx].world_rect();
+                    let box2d_impact = events
+                        .loose_fighter_impacts
+                        .iter()
+                        .filter(|&&(imp_oid, slot, _, _)| {
+                            imp_oid == oid && slot as usize == enemy_slot
+                        })
+                        .max_by(|a, b| a.3.total_cmp(&b.3));
+                    let aabb_hit = self.fighters[enemy_slot]
+                        .hurtbox()
+                        .map(|h| prop_rect.intersects(h.rect))
+                        .unwrap_or(false);
 
-                        if let Some(&(_, _, _, approach_px)) =
-                            box2d_impact.filter(|_| effective_speed >= 155.0)
+                    if let Some(&(_, _, _, approach_px)) =
+                        box2d_impact.filter(|_| effective_speed >= 155.0)
+                    {
+                        let hit_speed = effective_speed.max(approach_px);
+                        let dir = if pre_vel.x.abs() > 5.0 {
+                            pre_vel.x.signum()
+                        } else if self.fighters[enemy_slot].pos.x >= self.objects[idx].dynamic_pos.x
                         {
-                            let hit_speed = effective_speed.max(approach_px);
-                            let dir = if pre_vel.x.abs() > 5.0 {
-                                pre_vel.x.signum()
-                            } else if self.fighters[enemy_slot].pos.x
-                                >= self.objects[idx].dynamic_pos.x
-                            {
-                                1.0
-                            } else {
-                                -1.0
-                            };
-                            let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
-                            let size_mult = prop_size_damage_factor(Vec2::new(
-                                self.objects[idx].data.rect.w,
-                                self.objects[idx].data.rect.h,
-                            ));
-                            let dmg = ((hit_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
-                            let kb =
-                                (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
-                            let shatter = hit_speed > 540.0;
-                            let hb = Hitbox {
-                                rect: prop_rect.expand(16.0),
-                                damage: dmg,
-                                chip_damage: (dmg * 0.16).max(4.0),
-                                hitstun_frames: 16,
-                                blockstun_frames: 10,
-                                hitstop_frames: 5,
-                                knockback: Vec2::new(dir * kb, -115.0),
-                                is_heavy: hit_speed > 360.0,
-                                unblockable_grab: false,
-                                knockdown: shatter,
-                            };
-                            self.objects[idx].hazard_owner = None;
-                            loose_fighter_hits.push(LoosePropHit {
-                                attacker: owner as usize,
-                                defender: enemy_slot,
-                                oid,
-                                hb,
-                                pos: self.objects[idx].dynamic_pos,
-                                size: self.objects[idx].dynamic_size,
-                                rot: self.objects[idx].rotation,
-                                vel: pre_vel,
-                                shatter,
-                            });
-                            continue 'objects;
-                        } else if aabb_hit && effective_speed >= 155.0 {
-                            let dir = if pre_vel.x >= 0.0 { 1.0 } else { -1.0 };
-                            let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
-                            let size_mult = prop_size_damage_factor(Vec2::new(
-                                self.objects[idx].data.rect.w,
-                                self.objects[idx].data.rect.h,
-                            ));
-                            let dmg =
-                                ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
-                            let kb = (effective_speed * 0.46 * (0.80 + 0.25 * size_mult))
-                                .clamp(170.0, 460.0);
-                            let shatter = effective_speed > 540.0;
-                            let hb = Hitbox {
-                                rect: prop_rect,
-                                damage: dmg,
-                                chip_damage: (dmg * 0.16).max(4.0),
-                                hitstun_frames: 16,
-                                blockstun_frames: 10,
-                                hitstop_frames: 5,
-                                knockback: Vec2::new(dir * kb, -115.0),
-                                is_heavy: effective_speed > 360.0,
-                                unblockable_grab: false,
-                                knockdown: shatter,
-                            };
-                            self.objects[idx].hazard_owner = None;
-                            loose_fighter_hits.push(LoosePropHit {
-                                attacker: owner as usize,
-                                defender: enemy_slot,
-                                oid,
-                                hb,
-                                pos: self.objects[idx].dynamic_pos,
-                                size: self.objects[idx].dynamic_size,
-                                rot: self.objects[idx].rotation,
-                                vel: pre_vel,
-                                shatter,
-                            });
-                            continue 'objects;
-                        }
+                            1.0
+                        } else {
+                            -1.0
+                        };
+                        let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
+                        let size_mult = prop_size_damage_factor(Vec2::new(
+                            self.objects[idx].data.rect.w,
+                            self.objects[idx].data.rect.h,
+                        ));
+                        let dmg = ((hit_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                        let kb = (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
+                        let shatter = hit_speed > 540.0;
+                        let hb = Hitbox {
+                            rect: prop_rect.expand(16.0),
+                            damage: dmg,
+                            chip_damage: (dmg * 0.16).max(4.0),
+                            hitstun_frames: 16,
+                            blockstun_frames: 10,
+                            hitstop_frames: 5,
+                            knockback: Vec2::new(dir * kb, -115.0),
+                            is_heavy: hit_speed > 360.0,
+                            unblockable_grab: false,
+                            knockdown: shatter,
+                        };
+                        self.objects[idx].hazard_owner = None;
+                        loose_fighter_hits.push(LoosePropHit {
+                            attacker: owner as usize,
+                            defender: enemy_slot,
+                            oid,
+                            hb,
+                            pos: self.objects[idx].dynamic_pos,
+                            size: self.objects[idx].dynamic_size,
+                            rot: self.objects[idx].rotation,
+                            vel: pre_vel,
+                            shatter,
+                        });
+                        continue 'objects;
+                    } else if aabb_hit && effective_speed >= 155.0 {
+                        let dir = if pre_vel.x >= 0.0 { 1.0 } else { -1.0 };
+                        let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
+                        let size_mult = prop_size_damage_factor(Vec2::new(
+                            self.objects[idx].data.rect.w,
+                            self.objects[idx].data.rect.h,
+                        ));
+                        let dmg = ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                        let kb = (effective_speed * 0.46 * (0.80 + 0.25 * size_mult))
+                            .clamp(170.0, 460.0);
+                        let shatter = effective_speed > 540.0;
+                        let hb = Hitbox {
+                            rect: prop_rect,
+                            damage: dmg,
+                            chip_damage: (dmg * 0.16).max(4.0),
+                            hitstun_frames: 16,
+                            blockstun_frames: 10,
+                            hitstop_frames: 5,
+                            knockback: Vec2::new(dir * kb, -115.0),
+                            is_heavy: effective_speed > 360.0,
+                            unblockable_grab: false,
+                            knockdown: shatter,
+                        };
+                        self.objects[idx].hazard_owner = None;
+                        loose_fighter_hits.push(LoosePropHit {
+                            attacker: owner as usize,
+                            defender: enemy_slot,
+                            oid,
+                            hb,
+                            pos: self.objects[idx].dynamic_pos,
+                            size: self.objects[idx].dynamic_size,
+                            rot: self.objects[idx].rotation,
+                            vel: pre_vel,
+                            shatter,
+                        });
+                        continue 'objects;
                     }
                 }
             }
@@ -2225,18 +2220,18 @@ impl MatchState {
             }
         }
 
-        if let Some((obj_id, plat_y, dust)) = landed_on {
-            if plat_y <= floor_y {
-                self.fighters[slot].pos.y = plat_y;
-                self.fighters[slot].vel.y = 0.0;
-                self.fighters[slot].grounded = true;
-                self.fighters[slot].air_jumps_left = 1;
-                self.fighters[slot].standing_on_object = Some(obj_id);
-                if !was_grounded_at_start && dust {
-                    self.spawn_dust(Vec2::new(fx, plat_y), 5);
-                }
-                return;
+        if let Some((obj_id, plat_y, dust)) = landed_on
+            && plat_y <= floor_y
+        {
+            self.fighters[slot].pos.y = plat_y;
+            self.fighters[slot].vel.y = 0.0;
+            self.fighters[slot].grounded = true;
+            self.fighters[slot].air_jumps_left = 1;
+            self.fighters[slot].standing_on_object = Some(obj_id);
+            if !was_grounded_at_start && dust {
+                self.spawn_dust(Vec2::new(fx, plat_y), 5);
             }
+            return;
         }
 
         // Main arena floor collision
@@ -2281,22 +2276,22 @@ impl MatchState {
 
     fn select_attack_spec(&self, slot: usize, base_kind: MoveKind) -> MoveSpec {
         let dept = self.fighters[slot].department;
-        if let Some(prop) = self.fighters[slot].held_prop {
-            if prop.kind == HeldPropKind::MeleeBar {
-                let bat_kind = match base_kind {
-                    MoveKind::Light => MoveKind::BatLight,
-                    MoveKind::Heavy => MoveKind::BatHeavy,
-                    other => other,
-                };
-                let mut spec = move_spec_for(dept, bat_kind);
-                let bar_size_mult = prop.size_factor.clamp(0.70, 1.75);
-                let mult = prop.affinity_bonus * bar_size_mult;
-                spec.damage *= mult;
-                spec.chip_damage *= mult;
-                spec.box_w *= prop.size_factor.clamp(0.85, 1.25);
-                spec.knockback.x *= prop.size_factor.clamp(0.85, 1.30);
-                return spec;
-            }
+        if let Some(prop) = self.fighters[slot].held_prop
+            && prop.kind == HeldPropKind::MeleeBar
+        {
+            let bat_kind = match base_kind {
+                MoveKind::Light => MoveKind::BatLight,
+                MoveKind::Heavy => MoveKind::BatHeavy,
+                other => other,
+            };
+            let mut spec = move_spec_for(dept, bat_kind);
+            let bar_size_mult = prop.size_factor.clamp(0.70, 1.75);
+            let mult = prop.affinity_bonus * bar_size_mult;
+            spec.damage *= mult;
+            spec.chip_damage *= mult;
+            spec.box_w *= prop.size_factor.clamp(0.85, 1.25);
+            spec.knockback.x *= prop.size_factor.clamp(0.85, 1.30);
+            return spec;
         }
         move_spec_for(dept, base_kind)
     }

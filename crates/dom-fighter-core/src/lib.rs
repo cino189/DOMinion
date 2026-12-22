@@ -1638,10 +1638,11 @@ mod tests {
         for _ in 0..30 {
             state.tick(RawInput::default(), RawInput::default());
             cloned.tick(RawInput::default(), RawInput::default());
-            if let Some(p) = state.projectiles.first() {
-                if p.bounces >= 1 && p.vel.x < -50.0 {
-                    saw_ricochet = true;
-                }
+            if let Some(p) = state.projectiles.first()
+                && p.bounces >= 1
+                && p.vel.x < -50.0
+            {
+                saw_ricochet = true;
             }
         }
         assert!(

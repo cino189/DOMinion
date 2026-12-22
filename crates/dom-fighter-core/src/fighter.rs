@@ -744,33 +744,31 @@ impl FighterState {
             hit_connected,
             ..
         } = self.status
+            && !hit_connected
+            && spec.box_w > 0.0
+            && spec.box_h > 0.0
+            && frame >= spec.startup_frames
+            && frame < spec.startup_frames + spec.active_frames
         {
-            if !hit_connected
-                && spec.box_w > 0.0
-                && spec.box_h > 0.0
-                && frame >= spec.startup_frames
-                && frame < spec.startup_frames + spec.active_frames
-            {
-                let dir = self.facing.sign();
-                let x = if dir > 0.0 {
-                    self.pos.x + spec.forward_offset
-                } else {
-                    self.pos.x - spec.forward_offset - spec.box_w
-                };
-                let y = self.pos.y + spec.vertical_offset;
-                return Some(Hitbox {
-                    rect: Rect::new(x, y, spec.box_w, spec.box_h),
-                    damage: spec.damage,
-                    chip_damage: spec.chip_damage,
-                    hitstun_frames: spec.hitstun_frames,
-                    blockstun_frames: spec.blockstun_frames,
-                    hitstop_frames: spec.hitstop_frames,
-                    knockback: Vec2::new(spec.knockback.x * dir, spec.knockback.y),
-                    is_heavy: spec.is_heavy,
-                    unblockable_grab: spec.unblockable_grab,
-                    knockdown: spec.knockdown,
-                });
-            }
+            let dir = self.facing.sign();
+            let x = if dir > 0.0 {
+                self.pos.x + spec.forward_offset
+            } else {
+                self.pos.x - spec.forward_offset - spec.box_w
+            };
+            let y = self.pos.y + spec.vertical_offset;
+            return Some(Hitbox {
+                rect: Rect::new(x, y, spec.box_w, spec.box_h),
+                damage: spec.damage,
+                chip_damage: spec.chip_damage,
+                hitstun_frames: spec.hitstun_frames,
+                blockstun_frames: spec.blockstun_frames,
+                hitstop_frames: spec.hitstop_frames,
+                knockback: Vec2::new(spec.knockback.x * dir, spec.knockback.y),
+                is_heavy: spec.is_heavy,
+                unblockable_grab: spec.unblockable_grab,
+                knockdown: spec.knockdown,
+            });
         }
         None
     }
