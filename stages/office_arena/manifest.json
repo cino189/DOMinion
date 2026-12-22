@@ -1,0 +1,3315 @@
+{
+  "title": "Dunder & Pixel — HQ Floor 4 Arena",
+  "source_url": "file:///home/tommy/Source/DOMinion/assets/office_arena.html",
+  "viewport_width": 1280.0,
+  "viewport_height": 720.0,
+  "device_pixel_ratio": 1.0,
+  "floor_y": 698.0,
+  "background_path": "background.png",
+  "objects": [
+    {
+      "id": 1,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 616.0,
+        "y": 148.0,
+        "w": 32.0,
+        "h": 94.0
+      },
+      "sprite_path": "sprites/office_bars_01.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"1\"]",
+      "label": "Desk Flag Pole",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 2,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 550.0,
+        "y": 366.0,
+        "w": 76.0,
+        "h": 12.0
+      },
+      "sprite_path": "sprites/office_bars_02.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"2\"]",
+      "label": "Pointer Stick",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 3,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 26.0,
+        "y": 584.0,
+        "w": 24.0,
+        "h": 110.0
+      },
+      "sprite_path": "sprites/office_bars_03.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"3\"]",
+      "label": "Broom",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 4,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 62.0,
+        "y": 588.0,
+        "w": 24.0,
+        "h": 106.0
+      },
+      "sprite_path": "sprites/office_bars_04.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"4\"]",
+      "label": "Mop",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 5,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 328.0,
+        "y": 594.0,
+        "w": 22.0,
+        "h": 100.0
+      },
+      "sprite_path": "sprites/office_bars_05.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"5\"]",
+      "label": "Umbrella",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 6,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 620.0,
+        "y": 558.0,
+        "w": 40.0,
+        "h": 136.0
+      },
+      "sprite_path": "sprites/office_bars_06.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"6\"]",
+      "label": "Company Flag Pole",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 7,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 922.0,
+        "y": 612.0,
+        "w": 22.0,
+        "h": 82.0
+      },
+      "sprite_path": "sprites/office_bars_07.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"7\"]",
+      "label": "Plunger",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 8,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1140.0,
+        "y": 580.0,
+        "w": 24.0,
+        "h": 114.0
+      },
+      "sprite_path": "sprites/office_bars_08.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"8\"]",
+      "label": "Coat Rack",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 9,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1178.0,
+        "y": 582.0,
+        "w": 26.0,
+        "h": 112.0
+      },
+      "sprite_path": "sprites/office_bars_09.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"9\"]",
+      "label": "Floor Lamp",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 10,
+      "mapping_id": "office-bars",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1222.0,
+        "y": 594.0,
+        "w": 16.0,
+        "h": 100.0
+      },
+      "sprite_path": "sprites/office_bars_10.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"10\"]",
+      "label": "Yardstick",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 24.0,
+        "throw_knockback": 450.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 11,
+      "mapping_id": "office-tables",
+      "role": "hazard_prop",
+      "rect": {
+        "x": 108.0,
+        "y": 586.0,
+        "w": 96.0,
+        "h": 108.0
+      },
+      "sprite_path": "sprites/office_tables_11.png",
+      "dom_selector_ref": "table.office-container.copier[data-dom-fighter-id=\"11\"]",
+      "label": "COPIER X9 SCAN COPY TONER A4 TRAY 1 TRAY",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": true,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 110.0,
+        "max_hp": 110.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": true
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 8.0,
+        "heavy_hit_hp_damage": 35.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 10,
+        "smash_stun_ms": 240
+      }
+    },
+    {
+      "id": 19,
+      "mapping_id": "office-tables",
+      "role": "hazard_prop",
+      "rect": {
+        "x": 730.0,
+        "y": 602.0,
+        "w": 112.0,
+        "h": 92.0
+      },
+      "sprite_path": "sprites/office_tables_19.png",
+      "dom_selector_ref": "table.office-container.cabinet[data-dom-fighter-id=\"19\"]",
+      "label": "FILES Q1-Q2 HR LEGAL TAX TAXES W-2",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": true,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 110.0,
+        "max_hp": 110.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": true
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 8.0,
+        "heavy_hit_hp_damage": 35.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 10,
+        "smash_stun_ms": 240
+      }
+    },
+    {
+      "id": 27,
+      "mapping_id": "office-tables",
+      "role": "hazard_prop",
+      "rect": {
+        "x": 966.0,
+        "y": 616.0,
+        "w": 108.0,
+        "h": 78.0
+      },
+      "sprite_path": "sprites/office_tables_27.png",
+      "dom_selector_ref": "table.office-container.coffee-cart[data-dom-fighter-id=\"27\"]",
+      "label": "COFFEE BAR BREW PODS CUPS MILK",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": true,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 110.0,
+        "max_hp": 110.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": true
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 8.0,
+        "heavy_hit_hp_damage": 35.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 10,
+        "smash_stun_ms": 240
+      }
+    },
+    {
+      "id": 33,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 64.0,
+        "y": 246.0,
+        "w": 225.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_33.png",
+      "dom_selector_ref": "div.office-desk.exec[data-dom-fighter-id=\"33\"]",
+      "label": "VP DESK 401",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 34,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 495.0,
+        "y": 246.0,
+        "w": 290.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_34.png",
+      "dom_selector_ref": "div.office-desk.exec[data-dom-fighter-id=\"34\"]",
+      "label": "BOARD BALCONY",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 35,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 985.0,
+        "y": 246.0,
+        "w": 225.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_35.png",
+      "dom_selector_ref": "div.office-desk.exec[data-dom-fighter-id=\"35\"]",
+      "label": "CFO DESK",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 36,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 190.0,
+        "y": 382.0,
+        "w": 210.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_36.png",
+      "dom_selector_ref": "div.office-desk.slate[data-dom-fighter-id=\"36\"]",
+      "label": "SHELF A IT",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 37,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 535.0,
+        "y": 382.0,
+        "w": 205.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_37.png",
+      "dom_selector_ref": "div.office-desk.slate[data-dom-fighter-id=\"37\"]",
+      "label": "BRIDGE HUB",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 38,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 845.0,
+        "y": 382.0,
+        "w": 200.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_38.png",
+      "dom_selector_ref": "div.office-desk.slate[data-dom-fighter-id=\"38\"]",
+      "label": "SHELF B NET",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 39,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 46.0,
+        "y": 522.0,
+        "w": 230.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_39.png",
+      "dom_selector_ref": "div.office-desk.wood[data-dom-fighter-id=\"39\"]",
+      "label": "DESK 01 DEV",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 40,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 435.0,
+        "y": 522.0,
+        "w": 235.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_40.png",
+      "dom_selector_ref": "div.office-desk.wood[data-dom-fighter-id=\"40\"]",
+      "label": "CONF DESK 02",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 41,
+      "mapping_id": "office-platforms",
+      "role": "platform",
+      "rect": {
+        "x": 965.0,
+        "y": 522.0,
+        "w": 240.0,
+        "h": 20.0
+      },
+      "sprite_path": "sprites/office_platforms_41.png",
+      "dom_selector_ref": "div.office-desk.wood[data-dom-fighter-id=\"41\"]",
+      "label": "DESK 03 OPS",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 5.0,
+        "heavy_hit_hp_damage": 12.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 42,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 84.0,
+        "y": 202.0,
+        "w": 50.0,
+        "h": 40.0
+      },
+      "sprite_path": "sprites/office_props_42.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"42\"]",
+      "label": "Monitor",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 43,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 146.0,
+        "y": 225.0,
+        "w": 60.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_43.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"43\"]",
+      "label": "Keyboard",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 44,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 220.0,
+        "y": 206.0,
+        "w": 26.0,
+        "h": 36.0
+      },
+      "sprite_path": "sprites/office_props_44.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"44\"]",
+      "label": "Trophy",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 45,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 256.0,
+        "y": 220.0,
+        "w": 22.0,
+        "h": 22.0
+      },
+      "sprite_path": "sprites/office_props_45.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"45\"]",
+      "label": "Coffee Mug",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 46,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 516.0,
+        "y": 198.0,
+        "w": 64.0,
+        "h": 44.0
+      },
+      "sprite_path": "sprites/office_props_46.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"46\"]",
+      "label": "Dual Monitor",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 47,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 664.0,
+        "y": 212.0,
+        "w": 30.0,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/office_props_47.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"47\"]",
+      "label": "Desk Phone",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 48,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 706.0,
+        "y": 225.0,
+        "w": 60.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_48.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"48\"]",
+      "label": "Keyboard",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 49,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1006.0,
+        "y": 202.0,
+        "w": 50.0,
+        "h": 40.0
+      },
+      "sprite_path": "sprites/office_props_49.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"49\"]",
+      "label": "Monitor",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 50,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1068.0,
+        "y": 225.0,
+        "w": 60.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_50.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"50\"]",
+      "label": "Keyboard",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 51,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1140.0,
+        "y": 204.0,
+        "w": 32.0,
+        "h": 38.0
+      },
+      "sprite_path": "sprites/office_props_51.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"51\"]",
+      "label": "Desk Globe",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 52,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1178.0,
+        "y": 225.0,
+        "w": 28.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_52.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"52\"]",
+      "label": "Stapler",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 53,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 208.0,
+        "y": 346.0,
+        "w": 34.0,
+        "h": 32.0
+      },
+      "sprite_path": "sprites/office_props_53.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"53\"]",
+      "label": "Binders",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 54,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 256.0,
+        "y": 336.0,
+        "w": 52.0,
+        "h": 42.0
+      },
+      "sprite_path": "sprites/office_props_54.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"54\"]",
+      "label": "Monitor",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 55,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 320.0,
+        "y": 361.0,
+        "w": 60.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_55.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"55\"]",
+      "label": "Keyboard",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 56,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 642.0,
+        "y": 356.0,
+        "w": 22.0,
+        "h": 22.0
+      },
+      "sprite_path": "sprites/office_props_56.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"56\"]",
+      "label": "Coffee Mug",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 57,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 678.0,
+        "y": 346.0,
+        "w": 34.0,
+        "h": 32.0
+      },
+      "sprite_path": "sprites/office_props_57.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"57\"]",
+      "label": "Headphones",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 58,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 865.0,
+        "y": 348.0,
+        "w": 44.0,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/office_props_58.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"58\"]",
+      "label": "Wi-Fi Router",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 59,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 926.0,
+        "y": 344.0,
+        "w": 28.0,
+        "h": 34.0
+      },
+      "sprite_path": "sprites/office_props_59.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"59\"]",
+      "label": "Plant",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 60,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 970.0,
+        "y": 348.0,
+        "w": 30.0,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/office_props_60.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"60\"]",
+      "label": "Desk Phone",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 61,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 66.0,
+        "y": 476.0,
+        "w": 52.0,
+        "h": 42.0
+      },
+      "sprite_path": "sprites/office_props_61.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"61\"]",
+      "label": "Monitor",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 62,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 128.0,
+        "y": 501.0,
+        "w": 60.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_62.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"62\"]",
+      "label": "Keyboard",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 63,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 200.0,
+        "y": 496.0,
+        "w": 22.0,
+        "h": 22.0
+      },
+      "sprite_path": "sprites/office_props_63.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"63\"]",
+      "label": "Coffee Mug",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 64,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 234.0,
+        "y": 504.0,
+        "w": 24.0,
+        "h": 14.0
+      },
+      "sprite_path": "sprites/office_props_64.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"64\"]",
+      "label": "Mouse",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 65,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 454.0,
+        "y": 482.0,
+        "w": 54.0,
+        "h": 36.0
+      },
+      "sprite_path": "sprites/office_props_65.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"65\"]",
+      "label": "Laptop",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 66,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 520.0,
+        "y": 488.0,
+        "w": 30.0,
+        "h": 30.0
+      },
+      "sprite_path": "sprites/office_props_66.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"66\"]",
+      "label": "Desk Phone",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 67,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 564.0,
+        "y": 501.0,
+        "w": 30.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_67.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"67\"]",
+      "label": "Stapler",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 68,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 608.0,
+        "y": 494.0,
+        "w": 26.0,
+        "h": 24.0
+      },
+      "sprite_path": "sprites/office_props_68.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"68\"]",
+      "label": "Sticky Notes",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 69,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 986.0,
+        "y": 476.0,
+        "w": 52.0,
+        "h": 42.0
+      },
+      "sprite_path": "sprites/office_props_69.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"69\"]",
+      "label": "Monitor",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 70,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1050.0,
+        "y": 501.0,
+        "w": 60.0,
+        "h": 17.0
+      },
+      "sprite_path": "sprites/office_props_70.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"70\"]",
+      "label": "Keyboard",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 71,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1122.0,
+        "y": 476.0,
+        "w": 30.0,
+        "h": 42.0
+      },
+      "sprite_path": "sprites/office_props_71.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"71\"]",
+      "label": "Desk Lamp",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 72,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1164.0,
+        "y": 491.0,
+        "w": 24.0,
+        "h": 27.0
+      },
+      "sprite_path": "sprites/office_props_72.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"72\"]",
+      "label": "Calculator",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 73,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 224.0,
+        "y": 664.0,
+        "w": 38.0,
+        "h": 28.0
+      },
+      "sprite_path": "sprites/office_props_73.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"73\"]",
+      "label": "Paper Ream",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 74,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 278.0,
+        "y": 652.0,
+        "w": 32.0,
+        "h": 42.0
+      },
+      "sprite_path": "sprites/office_props_74.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"74\"]",
+      "label": "Trash Bin",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 75,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 444.0,
+        "y": 660.0,
+        "w": 38.0,
+        "h": 34.0
+      },
+      "sprite_path": "sprites/office_props_75.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"75\"]",
+      "label": "Supply Box",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 76,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 500.0,
+        "y": 652.0,
+        "w": 42.0,
+        "h": 40.0
+      },
+      "sprite_path": "sprites/office_props_76.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"76\"]",
+      "label": "Briefcase",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 77,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 864.0,
+        "y": 656.0,
+        "w": 40.0,
+        "h": 38.0
+      },
+      "sprite_path": "sprites/office_props_77.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"77\"]",
+      "label": "Cardboard Box",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 78,
+      "mapping_id": "office-props",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1094.0,
+        "y": 646.0,
+        "w": 30.0,
+        "h": 48.0
+      },
+      "sprite_path": "sprites/office_props_78.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"78\"]",
+      "label": "Water Jug",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.9,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 12,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 109.0,
+        "y": 587.0,
+        "w": 94.0,
+        "h": 16.0
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.010416667,
+        "y": 0.009259259,
+        "w": 0.9791666,
+        "h": 0.14814815
+      },
+      "dom_selector_ref": "th[data-dom-parent-id=\"11\"]",
+      "label": "COPIER X9",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 13,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 109.0,
+        "y": 603.0,
+        "w": 47.0,
+        "h": 22.84375
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.010416667,
+        "y": 0.1574074,
+        "w": 0.48958334,
+        "h": 0.2115162
+      },
+      "dom_selector_ref": "td.accent[data-dom-parent-id=\"11\"]",
+      "label": "SCAN",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 14,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 156.0,
+        "y": 603.0,
+        "w": 47.0,
+        "h": 22.84375
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.1574074,
+        "w": 0.4895833,
+        "h": 0.2115162
+      },
+      "dom_selector_ref": "td.panel[data-dom-parent-id=\"11\"]",
+      "label": "COPY",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 15,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 109.0,
+        "y": 625.84375,
+        "w": 47.0,
+        "h": 22.140625
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.010416667,
+        "y": 0.3689236,
+        "w": 0.48958334,
+        "h": 0.20500576
+      },
+      "dom_selector_ref": "td.panel[data-dom-parent-id=\"11\"]",
+      "label": "TONER",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 16,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 156.0,
+        "y": 625.84375,
+        "w": 47.0,
+        "h": 22.140625
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.3689236,
+        "w": 0.4895833,
+        "h": 0.20500576
+      },
+      "dom_selector_ref": "td.panel[data-dom-parent-id=\"11\"]",
+      "label": "A4",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 17,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 109.0,
+        "y": 647.9844,
+        "w": 94.0,
+        "h": 22.140625
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.010416667,
+        "y": 0.57392937,
+        "w": 0.9791666,
+        "h": 0.20500582
+      },
+      "dom_selector_ref": "td.tray[data-dom-parent-id=\"11\"]",
+      "label": "TRAY 1",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 18,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 109.0,
+        "y": 670.125,
+        "w": 94.0,
+        "h": 22.875
+      },
+      "sprite_path": null,
+      "parent_id": 11,
+      "sprite_source_id": 11,
+      "sprite_uv": {
+        "x": 0.010416667,
+        "y": 0.7789352,
+        "w": 0.9791666,
+        "h": 0.21180552
+      },
+      "dom_selector_ref": "td.tray[data-dom-parent-id=\"11\"]",
+      "label": "TRAY 2",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 20,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 731.0,
+        "y": 603.0,
+        "w": 110.0,
+        "h": 16.0
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.008928572,
+        "y": 0.010869565,
+        "w": 0.9821428,
+        "h": 0.17391305
+      },
+      "dom_selector_ref": "th[data-dom-parent-id=\"19\"]",
+      "label": "FILES",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 21,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 731.0,
+        "y": 619.0,
+        "w": 55.0,
+        "h": 24.65625
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.008928572,
+        "y": 0.18478261,
+        "w": 0.49107143,
+        "h": 0.2680027
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
+      "label": "Q1-Q2",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 22,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 786.0,
+        "y": 619.0,
+        "w": 55.0,
+        "h": 24.65625
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.18478261,
+        "w": 0.4910714,
+        "h": 0.2680027
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
+      "label": "HR",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 23,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 731.0,
+        "y": 643.65625,
+        "w": 55.0,
+        "h": 24.65625
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.008928572,
+        "y": 0.4527853,
+        "w": 0.49107143,
+        "h": 0.26800275
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
+      "label": "LEGAL",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 24,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 786.0,
+        "y": 643.65625,
+        "w": 55.0,
+        "h": 24.65625
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.4527853,
+        "w": 0.4910714,
+        "h": 0.26800275
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
+      "label": "TAX",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 25,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 731.0,
+        "y": 668.3125,
+        "w": 55.0,
+        "h": 24.6875
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.008928572,
+        "y": 0.72078806,
+        "w": 0.49107143,
+        "h": 0.26834238
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
+      "label": "TAXES",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 26,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 786.0,
+        "y": 668.3125,
+        "w": 55.0,
+        "h": 24.6875
+      },
+      "sprite_path": null,
+      "parent_id": 19,
+      "sprite_source_id": 19,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.72078806,
+        "w": 0.4910714,
+        "h": 0.26834238
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
+      "label": "W-2",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 28,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 967.0,
+        "y": 617.0,
+        "w": 106.0,
+        "h": 16.0
+      },
+      "sprite_path": null,
+      "parent_id": 27,
+      "sprite_source_id": 27,
+      "sprite_uv": {
+        "x": 0.009259259,
+        "y": 0.012820513,
+        "w": 0.98148143,
+        "h": 0.20512821
+      },
+      "dom_selector_ref": "th[data-dom-parent-id=\"27\"]",
+      "label": "COFFEE BAR",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 29,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 967.0,
+        "y": 633.0,
+        "w": 53.0,
+        "h": 30.0
+      },
+      "sprite_path": null,
+      "parent_id": 27,
+      "sprite_source_id": 27,
+      "sprite_uv": {
+        "x": 0.009259259,
+        "y": 0.21794872,
+        "w": 0.49074075,
+        "h": 0.38461536
+      },
+      "dom_selector_ref": "td.brew[data-dom-parent-id=\"27\"]",
+      "label": "BREW",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 30,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1020.0,
+        "y": 633.0,
+        "w": 53.0,
+        "h": 30.0
+      },
+      "sprite_path": null,
+      "parent_id": 27,
+      "sprite_source_id": 27,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.21794872,
+        "w": 0.49074072,
+        "h": 0.38461536
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"27\"]",
+      "label": "PODS",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 31,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 967.0,
+        "y": 663.0,
+        "w": 53.0,
+        "h": 30.0
+      },
+      "sprite_path": null,
+      "parent_id": 27,
+      "sprite_source_id": 27,
+      "sprite_uv": {
+        "x": 0.009259259,
+        "y": 0.6025641,
+        "w": 0.49074075,
+        "h": 0.38461536
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"27\"]",
+      "label": "CUPS",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 32,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1020.0,
+        "y": 663.0,
+        "w": 53.0,
+        "h": 30.0
+      },
+      "sprite_path": null,
+      "parent_id": 27,
+      "sprite_source_id": 27,
+      "sprite_uv": {
+        "x": 0.5,
+        "y": 0.6025641,
+        "w": 0.49074072,
+        "h": 0.38461536
+      },
+      "dom_selector_ref": "td.brew[data-dom-parent-id=\"27\"]",
+      "label": "MILK",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    }
+  ]
+}

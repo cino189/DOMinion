@@ -1,0 +1,89 @@
+{
+  "match": {
+    "hostGlob": "*",
+    "pathPrefix": "/"
+  },
+  "arena": {
+    "floorSelector": "main, [role='main'], body",
+    "lockScroll": true,
+    "overlayZIndex": 2147483000
+  },
+  "mappings": [
+    {
+      "id": "office-tables",
+      "selector": "table.office-container",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "meleeOnly": true,
+        "dropContentsOnBreak": true,
+        "hp": 110,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 8, "hpDamage": 35 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 240 }
+      }
+    },
+    {
+      "id": "office-bars",
+      "selector": ".office-spear",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 1.1
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "pull_bar",
+          "characterAffinity": ["engineering", "sales", "finance"]
+        },
+        "onThrow": {
+          "damage": 24,
+          "knockback": 450,
+          "spin": true
+        }
+      }
+    },
+    {
+      "id": "office-props",
+      "selector": ".office-prop",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 0.9
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "grab_prop",
+          "characterAffinity": ["hr_legal", "marketing", "corporate"]
+        },
+        "onThrow": {
+          "damage": 18,
+          "knockback": 360,
+          "spin": true
+        }
+      }
+    },
+    {
+      "id": "office-platforms",
+      "selector": ".office-desk",
+      "role": "platform",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": false,
+        "detachOnGrab": false
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 5, "hpDamage": 12 }
+      }
+    }
+  ]
+}

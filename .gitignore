@@ -23,6 +23,7 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# Generated stage bundles (keep demo_stage tracked)
+# Generated stage bundles (keep demo_stage and office_arena tracked)
 /stages/*
 !/stages/demo_stage/
+!/stages/office_arena/
