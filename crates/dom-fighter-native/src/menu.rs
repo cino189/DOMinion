@@ -1,21 +1,23 @@
-//! Start menu: a title screen (pick local 2P or 1P vs CPU) followed by a character select screen
-//! that shows each department's stats and special move. Left/right picks the department and
+//! Start menu: a title screen (pick 1P vs CPU or 2 to 4 local players) followed by a character
+//! select screen that shows each department's stats and special move. Left/right picks the department and
 //! up/down switches between its art versions (purely cosmetic).
 
 use crate::draw::{
     fade, fill_and_stroke_rect, fill_circle, fill_rect, line, mono, prop, rgb, rgba, stroke_rect,
     textured_rect, with_alpha, with_clip, Align, Border, Fonts, RectExt, Stroke, FULL_UV, WHITE,
 };
-use crate::render::{department_palette, draw_fighter_preview, StageTextures, StageTransform};
+use crate::render::{
+    department_palette, draw_fighter_preview, player_color, player_tag, StageTextures,
+    StageTransform,
+};
 use dom_fighter_core::fighter::{Department, Facing, FighterState, FighterStats, VARIANT_COUNT};
 use dom_fighter_core::math::Vec2 as CoreVec2;
+use dom_fighter_core::MAX_PLAYERS;
 use macroquad::prelude::{vec2, Color, Rect, Vec2};
 
-/// Frames between both players locking in and the match starting.
+/// Frames between all players locking in and the match starting.
 const LAUNCH_DELAY_FRAMES: u16 = 50;
 
-const P1_COLOR: Color = rgb(80, 215, 255);
-const P2_COLOR: Color = rgb(255, 115, 125);
 const PANEL_FILL: Color = rgba(16, 22, 34, 225);
 const DIM_TEXT: Color = rgb(150, 160, 180);
 
@@ -43,15 +45,55 @@ impl MenuInput {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameMode {
+    VsCpu,
+    /// Two to `MAX_PLAYERS` people on this machine.
+    Local(usize),
+}
+
+impl GameMode {
+    /// In the order they are listed on the title screen.
+    const ALL: [Self; 4] = [
+        Self::VsCpu,
+        Self::Local(2),
+        Self::Local(3),
+        Self::Local(4),
+    ];
+
+    /// Number of fighters, counting the CPU.
+    pub fn players(self) -> usize {
+        match self {
+            Self::VsCpu => 2,
+            Self::Local(n) => n,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::VsCpu => "1P VS CPU",
+            Self::Local(2) => "2 PLAYERS (LOCAL)",
+            Self::Local(3) => "3 PLAYERS (LOCAL)",
+            Self::Local(_) => "4 PLAYERS (LOCAL)",
+        }
+    }
+
+    fn step(self, delta: isize) -> Self {
+        let i = Self::ALL.iter().position(|&m| m == self).unwrap_or(0) as isize;
+        Self::ALL[(i + delta).rem_euclid(Self::ALL.len() as isize) as usize]
+    }
+}
+
 /// What the menu wants the app to do after this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuOutcome {
     Stay,
     StartMatch {
-        departments: [Department; 2],
+        /// Only the first `mode.players()` entries are in the match.
+        departments: [Department; MAX_PLAYERS],
         /// 0-based art version per player (`FighterState::variant`).
-        variants: [u8; 2],
-        vs_cpu: bool,
+        variants: [u8; MAX_PLAYERS],
+        mode: GameMode,
     },
 }
 
@@ -59,10 +101,10 @@ pub enum MenuOutcome {
 enum Screen {
     Title,
     Select {
-        cursor: [usize; 2],
+        cursor: [usize; MAX_PLAYERS],
         /// Art version each player has chosen (0-based).
-        variant: [u8; 2],
-        locked: [bool; 2],
+        variant: [u8; MAX_PLAYERS],
+        locked: [bool; MAX_PLAYERS],
         launch_in: Option<u16>,
     },
 }
@@ -70,11 +112,11 @@ enum Screen {
 #[derive(Debug, Clone)]
 pub struct Menu {
     screen: Screen,
-    vs_cpu: bool,
+    mode: GameMode,
     /// Departments the cursors start on when the select screen opens.
-    initial: [Department; 2],
+    initial: [Department; MAX_PLAYERS],
     /// Art versions the players start on when the select screen opens.
-    initial_variants: [u8; 2],
+    initial_variants: [u8; MAX_PLAYERS],
     tick: u32,
 }
 
@@ -115,10 +157,14 @@ fn steer(inp: MenuInput, cursor: &mut usize, variant: &mut u8, locked: &mut bool
 
 impl Menu {
     /// Opens on the title screen.
-    pub fn title(departments: [Department; 2], variants: [u8; 2], vs_cpu: bool) -> Self {
+    pub fn title(
+        departments: [Department; MAX_PLAYERS],
+        variants: [u8; MAX_PLAYERS],
+        mode: GameMode,
+    ) -> Self {
         Self {
             screen: Screen::Title,
-            vs_cpu,
+            mode,
             initial: departments,
             initial_variants: variants.map(|v| v % VARIANT_COUNT),
             tick: 0,
@@ -126,29 +172,40 @@ impl Menu {
     }
 
     /// Opens straight on the character select screen (e.g. when leaving a match).
-    pub fn select(departments: [Department; 2], variants: [u8; 2], vs_cpu: bool) -> Self {
-        let mut m = Self::title(departments, variants, vs_cpu);
+    pub fn select(
+        departments: [Department; MAX_PLAYERS],
+        variants: [u8; MAX_PLAYERS],
+        mode: GameMode,
+    ) -> Self {
+        let mut m = Self::title(departments, variants, mode);
         m.open_select();
         m
     }
 
+    pub fn mode(&self) -> GameMode {
+        self.mode
+    }
+
     fn open_select(&mut self) {
         self.screen = Screen::Select {
-            cursor: [dept_index(self.initial[0]), dept_index(self.initial[1])],
+            cursor: self.initial.map(dept_index),
             variant: self.initial_variants,
-            locked: [false; 2],
+            locked: [false; MAX_PLAYERS],
             launch_in: None,
         };
     }
 
-    pub fn update(&mut self, input: [MenuInput; 2]) -> MenuOutcome {
+    /// `input` is per player; `any` merges every device, including controllers that have no
+    /// player in the current mode.
+    pub fn update(&mut self, input: [MenuInput; MAX_PLAYERS], any: MenuInput) -> MenuOutcome {
         self.tick = self.tick.wrapping_add(1);
-        let vs_cpu = self.vs_cpu;
+        let mode = self.mode;
         match &mut self.screen {
             Screen::Title => {
-                let any = input[0].merge(input[1]);
-                if any.up || any.down || any.left || any.right {
-                    self.vs_cpu = !self.vs_cpu;
+                if any.up || any.left {
+                    self.mode = mode.step(-1);
+                } else if any.down || any.right {
+                    self.mode = mode.step(1);
                 }
                 if any.confirm {
                     self.open_select();
@@ -161,9 +218,9 @@ impl Menu {
                 locked,
                 launch_in,
             } => {
-                if vs_cpu {
-                    // P1 picks their own fighter, then the CPU's. Either controller may drive it.
-                    let inp = input[0].merge(input[1]);
+                if mode == GameMode::VsCpu {
+                    // P1 picks their own fighter, then the CPU's. Any controller may drive it.
+                    let inp = any;
                     let active = if locked[0] { 1 } else { 0 };
                     if inp.back {
                         if locked[1] {
@@ -183,7 +240,7 @@ impl Menu {
                         );
                     }
                 } else {
-                    for slot in 0..2 {
+                    for slot in 0..mode.players() {
                         let inp = input[slot];
                         if inp.back {
                             if locked[slot] {
@@ -198,7 +255,7 @@ impl Menu {
                     }
                 }
 
-                if locked[0] && locked[1] {
+                if locked[..mode.players()].iter().all(|&l| l) {
                     let left = launch_in.get_or_insert(LAUNCH_DELAY_FRAMES);
                     *left = left.saturating_sub(1);
                     if *left == 0 {
@@ -206,12 +263,12 @@ impl Menu {
                         let outcome = MenuOutcome::StartMatch {
                             departments,
                             variants: *variant,
-                            vs_cpu,
+                            mode,
                         };
                         // Coming back to the menu later reopens the select screen unlocked.
                         self.initial = departments;
                         self.initial_variants = *variant;
-                        *locked = [false; 2];
+                        *locked = [false; MAX_PLAYERS];
                         *launch_in = None;
                         return outcome;
                     }
@@ -223,7 +280,15 @@ impl Menu {
         }
     }
 
-    pub fn draw(&self, fonts: &Fonts, avail: Rect, textures: &StageTextures, stage_title: &str) {
+    /// `pads` tells which player slots have a controller.
+    pub fn draw(
+        &self,
+        fonts: &Fonts,
+        avail: Rect,
+        textures: &StageTextures,
+        stage_title: &str,
+        pads: [bool; MAX_PLAYERS],
+    ) {
         let s = (avail.w / 1280.0).min(avail.h / 720.0).max(0.3);
         draw_backdrop(avail, textures);
         match &self.screen {
@@ -234,7 +299,7 @@ impl Menu {
                 locked,
                 launch_in,
             } => self.draw_select(
-                fonts, avail, textures, s, *cursor, *variant, *locked, *launch_in,
+                fonts, avail, textures, s, *cursor, *variant, *locked, *launch_in, pads,
             ),
         }
     }
@@ -283,12 +348,11 @@ impl Menu {
         );
 
         // Mode options
-        let options = [("2 PLAYERS (LOCAL)", false), ("1P VS CPU", true)];
-        let opt_y = avail.top() + avail.h * 0.47;
-        for (i, (label, cpu)) in options.iter().enumerate() {
-            let y = opt_y + i as f32 * 52.0 * s;
-            let selected = self.vs_cpu == *cpu;
-            let rect = Rect::from_center_size(vec2(c.x, y), vec2(380.0 * s, 42.0 * s));
+        let opt_y = avail.top() + avail.h * 0.41;
+        for (i, option) in GameMode::ALL.iter().enumerate() {
+            let y = opt_y + i as f32 * 46.0 * s;
+            let selected = self.mode == *option;
+            let rect = Rect::from_center_size(vec2(c.x, y), vec2(380.0 * s, 40.0 * s));
             if selected {
                 let pulse = 0.75 + 0.25 * ((self.tick as f32) * 0.12).sin();
                 fill_and_stroke_rect(
@@ -307,7 +371,7 @@ impl Menu {
                 );
             }
             fonts.draw(
-                *label,
+                option.label(),
                 vec2(c.x, y),
                 Align::Center,
                 mono(24.0 * s),
@@ -343,7 +407,7 @@ impl Menu {
         if blink {
             fonts.draw(
                 "PRESS  ENTER / J / Ⓐ  TO START",
-                vec2(c.x, opt_y + 120.0 * s),
+                vec2(c.x, opt_y + 184.0 * s),
                 Align::Center,
                 mono(18.0 * s),
                 WHITE,
@@ -364,10 +428,11 @@ impl Menu {
         avail: Rect,
         textures: &StageTextures,
         s: f32,
-        cursor: [usize; 2],
-        variant: [u8; 2],
-        locked: [bool; 2],
+        cursor: [usize; MAX_PLAYERS],
+        variant: [u8; MAX_PLAYERS],
+        locked: [bool; MAX_PLAYERS],
         launch_in: Option<u16>,
+        pads: [bool; MAX_PLAYERS],
     ) {
         let c = avail.center();
         fonts.draw(
@@ -377,11 +442,16 @@ impl Menu {
             mono(34.0 * s),
             WHITE,
         );
-        let mode = if self.vs_cpu { "1P VS CPU" } else { "LOCAL 2 PLAYERS" };
-        let prompt = if self.vs_cpu && locked[0] && !locked[1] {
+        let vs_cpu = self.mode == GameMode::VsCpu;
+        let players = self.mode.players();
+        let mode = match self.mode {
+            GameMode::Local(n) if n > 2 => format!("{n} PLAYERS  ·  FREE-FOR-ALL"),
+            m => m.label().to_string(),
+        };
+        let prompt = if vs_cpu && locked[0] && !locked[1] {
             format!("{mode}  ·  now pick the CPU's department")
         } else {
-            mode.to_string()
+            mode
         };
         fonts.draw(
             prompt,
@@ -399,7 +469,7 @@ impl Menu {
         let row_top = avail.top() + 86.0 * s;
         let row_left = c.x - row_w * 0.5;
         // In CPU mode only the cursor being moved is shown until P1 locks in.
-        let show_p2 = !self.vs_cpu || locked[0];
+        let shown = |slot: usize| slot != 1 || !vs_cpu || locked[0];
         for (i, dept) in Department::ALL.iter().enumerate() {
             let rect = Rect::from_min_size(
                 vec2(row_left + i as f32 * (card.x + gap), row_top),
@@ -408,16 +478,11 @@ impl Menu {
             let (suit, _, aura) = department_palette(*dept);
             fill_rect(rect, 8.0, PANEL_FILL);
             fill_rect(Rect::from_min_size(rect.min(), vec2(rect.w, 5.0 * s)), 2.0, suit);
-            let p1_here = cursor[0] == i;
-            let p2_here = show_p2 && cursor[1] == i;
-            // A card shows the version the player hovering it has chosen.
-            let card_variant = if p1_here {
-                variant[0]
-            } else if p2_here {
-                variant[1]
-            } else {
-                0
-            };
+            let here: Vec<usize> = (0..players)
+                .filter(|&slot| cursor[slot] == i && shown(slot))
+                .collect();
+            // A card shows the version the first player hovering it has chosen.
+            let card_variant = here.first().map_or(0, |&slot| variant[slot]);
             // Clip the mini fighter to the card so tall art doesn't spill over the title.
             with_clip(rect.shrink(2.0), || {
                 draw_dept_fighter(
@@ -449,33 +514,31 @@ impl Menu {
             );
 
             let pulse = 0.6 + 0.4 * ((self.tick as f32) * 0.15).sin().abs();
-            let mut border = Stroke::new(1.0, with_alpha(aura, 90));
-            if p1_here && p2_here {
-                stroke_rect(rect, 8.0, Stroke::new(3.0 * s, P1_COLOR), Border::Outside);
-                border = Stroke::new(3.0 * s, P2_COLOR);
-            } else if p1_here {
-                border = Stroke::new(3.0 * s, fade(P1_COLOR, if locked[0] { 1.0 } else { pulse }));
-            } else if p2_here {
-                border = Stroke::new(3.0 * s, fade(P2_COLOR, if locked[1] { 1.0 } else { pulse }));
+            if here.is_empty() {
+                stroke_rect(rect, 8.0, Stroke::new(1.0, with_alpha(aura, 90)), Border::Inside);
             }
-            stroke_rect(rect, 8.0, border, Border::Inside);
-            let tag_font = mono(13.0 * s);
-            if p1_here {
-                fonts.draw(
-                    "P1",
-                    vec2(rect.left() + 8.0 * s, rect.top() + 10.0 * s),
-                    Align::LeftTop,
-                    tag_font,
-                    P1_COLOR,
+            // One ring per player on this card, nested outward, and a tag in their own corner.
+            for (k, &slot) in here.iter().rev().enumerate() {
+                let color = player_color(slot as u8);
+                let steady = locked[slot] || here.len() > 1;
+                stroke_rect(
+                    rect.expand(k as f32 * 3.0 * s),
+                    8.0,
+                    Stroke::new(3.0 * s, fade(color, if steady { 1.0 } else { pulse })),
+                    Border::Inside,
                 );
-            }
-            if p2_here {
+                let y = rect.top() + (10.0 + 18.0 * (slot / 2) as f32) * s;
+                let (x, align) = if slot % 2 == 0 {
+                    (rect.left() + 8.0 * s, Align::LeftTop)
+                } else {
+                    (rect.right() - 8.0 * s, Align::RightTop)
+                };
                 fonts.draw(
-                    if self.vs_cpu { "CPU" } else { "P2" },
-                    vec2(rect.right() - 8.0 * s, rect.top() + 10.0 * s),
-                    Align::RightTop,
-                    tag_font,
-                    P2_COLOR,
+                    player_tag(slot as u8, vs_cpu && slot == 1),
+                    vec2(x, y),
+                    align,
+                    mono(13.0 * s),
+                    color,
                 );
             }
         }
@@ -483,41 +546,35 @@ impl Menu {
         // Detail panels
         let panel_top = row_top + card.y + 18.0 * s;
         let panel_bottom = avail.bottom() - 34.0 * s;
-        let margin = (avail.w - row_w).max(0.0) * 0.5;
-        let half_gap = 10.0 * s;
-        let p1_rect = Rect::from_min_max(
-            vec2(avail.left() + margin.min(40.0 * s).max(10.0 * s), panel_top),
-            vec2(c.x - half_gap, panel_bottom),
-        );
-        let p2_rect = Rect::from_min_max(
-            vec2(c.x + half_gap, panel_top),
-            vec2(avail.right() - margin.min(40.0 * s).max(10.0 * s), panel_bottom),
-        );
-        let p2_label = if self.vs_cpu { "CPU" } else { "PLAYER 2" };
-        self.draw_detail_panel(
-            fonts,
-            textures,
-            p1_rect,
-            s,
-            0,
-            "PLAYER 1",
-            Department::ALL[cursor[0]],
-            variant[0],
-            locked[0],
-            true,
-        );
-        self.draw_detail_panel(
-            fonts,
-            textures,
-            p2_rect,
-            s,
-            1,
-            p2_label,
-            Department::ALL[cursor[1]],
-            variant[1],
-            locked[1],
-            show_p2,
-        );
+        let margin = ((avail.w - row_w).max(0.0) * 0.5).min(40.0 * s).max(10.0 * s);
+        let gap = if players > 2 { 12.0 * s } else { 20.0 * s };
+        let panel_w = (avail.w - margin * 2.0 - gap * (players - 1) as f32) / players as f32;
+        for slot in 0..players {
+            let rect = Rect::from_min_max(
+                vec2(avail.left() + margin + slot as f32 * (panel_w + gap), panel_top),
+                vec2(
+                    avail.left() + margin + slot as f32 * (panel_w + gap) + panel_w,
+                    panel_bottom,
+                ),
+            );
+            let label = if vs_cpu && slot == 1 {
+                "CPU".to_string()
+            } else {
+                format!("PLAYER {}", slot + 1)
+            };
+            let dept = Department::ALL[cursor[slot]];
+            if players > 2 {
+                self.draw_compact_panel(
+                    fonts, textures, rect, s, slot as u8, &label, dept, variant[slot],
+                    locked[slot], pads[slot],
+                );
+            } else {
+                self.draw_detail_panel(
+                    fonts, textures, rect, s, slot as u8, &label, dept, variant[slot],
+                    locked[slot], shown(slot),
+                );
+            }
+        }
 
         if let Some(left) = launch_in {
             let t = 1.0 - left as f32 / LAUNCH_DELAY_FRAMES as f32;
@@ -526,7 +583,9 @@ impl Menu {
             fonts.draw("FIGHT!", c, Align::Center, mono(size), rgb(255, 215, 90));
         }
 
-        let hint = if self.vs_cpu {
+        let hint = if players > 2 {
+            "Pad: stick ←/→ choose · ↑/↓ version · Ⓐ select · Ⓑ back    P1 keys: A/D · W/S · J · K    P2 keys: ←/→ · ↑/↓ · , · ."
+        } else if vs_cpu {
             "←/→ (A/D, stick, D-pad) choose  ·  ↑/↓ (W/S) version  ·  J / Enter / Ⓐ select  ·  K / Esc / Ⓑ back"
         } else {
             "P1: A/D choose · W/S version · J/Enter select · K/Esc back    P2: ←/→ choose · ↑/↓ version · , select · . back    Pad: stick ←/→ choose · ↑/↓ version · Ⓐ select · Ⓑ back"
@@ -548,8 +607,8 @@ impl Menu {
         locked: bool,
         active: bool,
     ) {
-        let accent = if slot == 0 { P1_COLOR } else { P2_COLOR };
-        let (suit, _, aura) = department_palette(dept);
+        let accent = player_color(slot);
+        let (_, _, aura) = department_palette(dept);
         fill_and_stroke_rect(
             rect,
             10.0,
@@ -595,7 +654,7 @@ impl Menu {
                 figure_scale,
                 if slot == 0 { Facing::Right } else { Facing::Left },
                 self.tick,
-                Some((slot, slot == 1 && self.vs_cpu)),
+                Some((slot, slot == 1 && self.mode == GameMode::VsCpu)),
             );
         });
         if locked {
@@ -634,98 +693,211 @@ impl Menu {
                 vec2(preview.left() - 8.0 * s, rect.bottom() - 12.0 * s),
             )
         };
-        let mut y = info.top();
-        fonts.draw(
-            dept.display_name(),
-            vec2(info.left(), y),
-            Align::LeftTop,
-            mono(28.0 * s),
-            WHITE,
-        );
-        y += 34.0 * s;
-        fonts.draw(dept.subtitle(), vec2(info.left(), y), Align::LeftTop, prop(14.0 * s), DIM_TEXT);
-        y += 28.0 * s;
+        draw_dept_info(fonts, info, s, dept);
+    }
 
-        let st = dept.stats();
-        let label_w = 92.0 * s;
-        let value_w = 56.0 * s;
-        let bar_h = 9.0 * s;
-        let row_h = 21.0 * s;
-        for row in stat_rows(&st) {
-            fonts.draw(
-                row.label,
-                vec2(info.left(), y + bar_h * 0.5),
-                Align::LeftCenter,
-                mono(12.0 * s),
-                DIM_TEXT,
-            );
-            let track = Rect::from_min_max(
-                vec2(info.left() + label_w, y),
-                vec2(info.right() - value_w, y + bar_h),
-            );
-            fill_rect(track, 3.0, rgb(36, 42, 58));
-            let fill_w = track.w * row.fill;
-            fill_rect(Rect::from_min_size(track.min(), vec2(fill_w, bar_h)), 3.0, suit);
-            fonts.draw(
-                row.value,
-                vec2(info.right(), y + bar_h * 0.5),
-                Align::RightCenter,
-                mono(12.0 * s),
-                WHITE,
-            );
-            y += row_h;
-        }
-
-        // Special move box
-        y += 8.0 * s;
-        let special_rect = Rect::from_min_max(vec2(info.left(), y), info.max());
-        if special_rect.h < 40.0 * s {
-            return;
-        }
+    /// Narrow version of the detail panel for 3 and 4 players: the figure on top, the department's
+    /// info below, and which device plays this slot.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_compact_panel(
+        &self,
+        fonts: &Fonts,
+        textures: &StageTextures,
+        rect: Rect,
+        s: f32,
+        slot: u8,
+        label: &str,
+        dept: Department,
+        variant: u8,
+        locked: bool,
+        has_pad: bool,
+    ) {
+        let accent = player_color(slot);
+        let (_, _, aura) = department_palette(dept);
         fill_and_stroke_rect(
-            special_rect,
-            6.0,
-            with_alpha(aura, 26),
-            Stroke::new(1.0, with_alpha(aura, 140)),
+            rect,
+            10.0,
+            PANEL_FILL,
+            Stroke::new(if locked { 3.0 * s } else { 1.5 * s }, accent),
             Border::Inside,
         );
-        let pad = 10.0 * s;
-        let mut sy = special_rect.top() + pad;
+        let pad = 12.0 * s;
         fonts.draw(
-            "SPECIAL",
-            vec2(special_rect.left() + pad, sy),
+            label,
+            vec2(rect.left() + pad, rect.top() + 10.0 * s),
             Align::LeftTop,
-            mono(11.0 * s),
-            aura,
+            mono(14.0 * s),
+            accent,
         );
-        let cooldown_s = dept.special_cooldown_frames() as f32 / 60.0;
+        let device = match (has_pad, slot) {
+            (true, 0 | 1) => "PAD / KEYS",
+            (true, _) => "PAD",
+            (false, 0) => "KEYS: WASD",
+            (false, 1) => "KEYS: ARROWS",
+            (false, _) => "NO CONTROLLER",
+        };
+        let playable = has_pad || slot < 2;
         fonts.draw(
-            format!("COOLDOWN {cooldown_s:.1}s").replace(".0s", "s"),
-            vec2(special_rect.right() - pad, sy),
+            device,
+            vec2(rect.right() - pad, rect.top() + 11.0 * s),
             Align::RightTop,
             mono(11.0 * s),
+            if playable { DIM_TEXT } else { rgb(255, 170, 90) },
+        );
+        if !playable {
+            fonts.draw(
+                "connect a controller",
+                rect.center(),
+                Align::Center,
+                mono(15.0 * s),
+                DIM_TEXT,
+            );
+            return;
+        }
+
+        let preview = Rect::from_min_max(
+            vec2(rect.left(), rect.top() + 26.0 * s),
+            vec2(rect.right(), rect.top() + rect.h * 0.40),
+        );
+        fill_circle(
+            vec2(preview.center().x, preview.bottom() - 40.0 * s),
+            preview.h * 0.4,
+            with_alpha(aura, 40),
+        );
+        let figure_scale = ((preview.h - 40.0 * s) / 110.0).clamp(0.4 * s, 2.0 * s);
+        with_clip(preview.shrink(2.0), || {
+            draw_dept_fighter(
+                fonts,
+                textures,
+                dept,
+                variant,
+                vec2(preview.center().x, preview.bottom() - 20.0 * s),
+                figure_scale,
+                Facing::Right,
+                self.tick,
+                None,
+            );
+        });
+        if locked {
+            fonts.draw(
+                "READY!",
+                vec2(preview.right() - pad, preview.top() + 22.0 * s),
+                Align::RightCenter,
+                mono(18.0 * s),
+                accent,
+            );
+        }
+        let version = format!("VERSION {}", variant + 1);
+        fonts.draw(
+            if locked { version } else { format!("▲ {version} ▼") },
+            vec2(preview.center().x, preview.bottom() - 8.0 * s),
+            Align::Center,
+            mono(12.0 * s),
+            if locked { DIM_TEXT } else { accent },
+        );
+
+        let info = Rect::from_min_max(
+            vec2(rect.left() + pad, preview.bottom() + 6.0 * s),
+            vec2(rect.right() - pad, rect.bottom() - 10.0 * s),
+        );
+        draw_dept_info(fonts, info, s * 0.85, dept);
+    }
+}
+
+/// Name, stat bars and special move of `dept`, filling `info` from the top.
+fn draw_dept_info(fonts: &Fonts, info: Rect, s: f32, dept: Department) {
+    let (suit, _, aura) = department_palette(dept);
+    let mut y = info.top();
+    fonts.draw(
+        dept.display_name(),
+        vec2(info.left(), y),
+        Align::LeftTop,
+        mono(28.0 * s),
+        WHITE,
+    );
+    y += 34.0 * s;
+    fonts.draw(dept.subtitle(), vec2(info.left(), y), Align::LeftTop, prop(14.0 * s), DIM_TEXT);
+    y += 28.0 * s;
+
+    let st = dept.stats();
+    let label_w = 92.0 * s;
+    let value_w = 56.0 * s;
+    let bar_h = 9.0 * s;
+    let row_h = 21.0 * s;
+    for row in stat_rows(&st) {
+        fonts.draw(
+            row.label,
+            vec2(info.left(), y + bar_h * 0.5),
+            Align::LeftCenter,
+            mono(12.0 * s),
             DIM_TEXT,
         );
-        sy += 16.0 * s;
+        let track = Rect::from_min_max(
+            vec2(info.left() + label_w, y),
+            vec2(info.right() - value_w, y + bar_h),
+        );
+        fill_rect(track, 3.0, rgb(36, 42, 58));
+        let fill_w = track.w * row.fill;
+        fill_rect(Rect::from_min_size(track.min(), vec2(fill_w, bar_h)), 3.0, suit);
         fonts.draw(
-            dept.special_name(),
-            vec2(special_rect.left() + pad, sy),
-            Align::LeftTop,
-            mono(19.0 * s),
+            row.value,
+            vec2(info.right(), y + bar_h * 0.5),
+            Align::RightCenter,
+            mono(12.0 * s),
             WHITE,
         );
-        sy += 26.0 * s;
-        let text_rect = Rect::from_min_max(
-            vec2(special_rect.left() + pad, sy),
-            vec2(special_rect.right() - pad, special_rect.bottom() - 4.0),
-        );
-        fonts.draw_wrapped(
-            dept.special_summary(),
-            text_rect,
-            prop(13.5 * s),
-            rgb(215, 222, 235),
-        );
+        y += row_h;
     }
+
+    // Special move box
+    y += 8.0 * s;
+    let special_rect = Rect::from_min_max(vec2(info.left(), y), info.max());
+    if special_rect.h < 40.0 * s {
+        return;
+    }
+    fill_and_stroke_rect(
+        special_rect,
+        6.0,
+        with_alpha(aura, 26),
+        Stroke::new(1.0, with_alpha(aura, 140)),
+        Border::Inside,
+    );
+    let pad = 10.0 * s;
+    let mut sy = special_rect.top() + pad;
+    fonts.draw(
+        "SPECIAL",
+        vec2(special_rect.left() + pad, sy),
+        Align::LeftTop,
+        mono(11.0 * s),
+        aura,
+    );
+    let cooldown_s = dept.special_cooldown_frames() as f32 / 60.0;
+    fonts.draw(
+        format!("COOLDOWN {cooldown_s:.1}s").replace(".0s", "s"),
+        vec2(special_rect.right() - pad, sy),
+        Align::RightTop,
+        mono(11.0 * s),
+        DIM_TEXT,
+    );
+    sy += 16.0 * s;
+    fonts.draw(
+        dept.special_name(),
+        vec2(special_rect.left() + pad, sy),
+        Align::LeftTop,
+        mono(19.0 * s),
+        WHITE,
+    );
+    sy += 26.0 * s;
+    let text_rect = Rect::from_min_max(
+        vec2(special_rect.left() + pad, sy),
+        vec2(special_rect.right() - pad, special_rect.bottom() - 4.0),
+    );
+    fonts.draw_wrapped(
+        dept.special_summary(),
+        text_rect,
+        prop(13.5 * s),
+        rgb(215, 222, 235),
+    );
 }
 
 struct StatRow {
@@ -836,9 +1008,22 @@ mod tests {
         m
     }
 
+    const E: Department = Department::Engineering;
+    const F: Department = Department::Finance;
+    const S: Department = Department::Sales;
+    const M: Department = Department::Marketing;
+
+    /// One frame with the given per-player presses.
+    fn step(menu: &mut Menu, inputs: &[MenuInput]) -> MenuOutcome {
+        let mut all = [MenuInput::default(); MAX_PLAYERS];
+        all[..inputs.len()].copy_from_slice(inputs);
+        let any = all.iter().fold(MenuInput::default(), |a, &b| a.merge(b));
+        menu.update(all, any)
+    }
+
     fn run_until_start(menu: &mut Menu) -> MenuOutcome {
         for _ in 0..(LAUNCH_DELAY_FRAMES as usize + 2) {
-            let out = menu.update([MenuInput::default(); 2]);
+            let out = step(menu, &[]);
             if out != MenuOutcome::Stay {
                 return out;
             }
@@ -848,68 +1033,93 @@ mod tests {
 
     #[test]
     fn two_players_pick_their_own_departments() {
-        let mut m = Menu::title([Department::Engineering, Department::Finance], [0, 0], false);
-        m.update([press(|m| m.confirm = true), MenuInput::default()]);
+        let mut m = Menu::title([E, F, S, M], [0; 4], GameMode::Local(2));
+        step(&mut m, &[press(|m| m.confirm = true), MenuInput::default()]);
         // P1 moves right twice (Engineering -> Finance -> Sales), P2 moves left once (Finance -> Engineering).
-        m.update([press(|m| m.right = true), press(|m| m.left = true)]);
-        m.update([press(|m| m.right = true), MenuInput::default()]);
-        m.update([press(|m| m.confirm = true), press(|m| m.confirm = true)]);
+        step(&mut m, &[press(|m| m.right = true), press(|m| m.left = true)]);
+        step(&mut m, &[press(|m| m.right = true), MenuInput::default()]);
+        step(&mut m, &[press(|m| m.confirm = true), press(|m| m.confirm = true)]);
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
-                departments: [Department::Sales, Department::Engineering],
-                variants: [0, 0],
-                vs_cpu: false,
+                departments: [S, E, S, M],
+                variants: [0; 4],
+                mode: GameMode::Local(2),
             }
         );
     }
 
     #[test]
     fn vs_cpu_has_player_one_pick_both_and_back_undoes_a_pick() {
-        let mut m = Menu::title([Department::Engineering, Department::Finance], [0, 0], false);
+        let mut m = Menu::title([E, F, S, M], [0; 4], GameMode::Local(2));
         // Switch the title option to 1P vs CPU, then confirm.
-        m.update([press(|m| m.down = true), MenuInput::default()]);
-        m.update([press(|m| m.confirm = true), MenuInput::default()]);
-        m.update([press(|m| m.confirm = true), MenuInput::default()]); // P1 = Engineering
-        m.update([press(|m| m.back = true), MenuInput::default()]); // undo
-        m.update([press(|m| m.left = true), MenuInput::default()]); // wraps to Marketing
-        m.update([press(|m| m.confirm = true), MenuInput::default()]); // P1 = Marketing
-        m.update([press(|m| m.right = true), MenuInput::default()]); // CPU: Finance -> Sales
-        m.update([press(|m| m.confirm = true), MenuInput::default()]);
+        step(&mut m, &[press(|m| m.up = true), MenuInput::default()]);
+        step(&mut m, &[press(|m| m.confirm = true), MenuInput::default()]);
+        step(&mut m, &[press(|m| m.confirm = true), MenuInput::default()]); // P1 = Engineering
+        step(&mut m, &[press(|m| m.back = true), MenuInput::default()]); // undo
+        step(&mut m, &[press(|m| m.left = true), MenuInput::default()]); // wraps to Marketing
+        step(&mut m, &[press(|m| m.confirm = true), MenuInput::default()]); // P1 = Marketing
+        step(&mut m, &[press(|m| m.right = true), MenuInput::default()]); // CPU: Finance -> Sales
+        step(&mut m, &[press(|m| m.confirm = true), MenuInput::default()]);
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
-                departments: [Department::Marketing, Department::Sales],
-                variants: [0, 0],
-                vs_cpu: true,
+                departments: [M, S, S, M],
+                variants: [0; 4],
+                mode: GameMode::VsCpu,
+            }
+        );
+    }
+
+    #[test]
+    fn four_players_start_only_once_everyone_is_locked_in() {
+        let mut m = Menu::title([E, F, S, M], [0; 4], GameMode::Local(2));
+        // A controller without a seat can still pick the mode.
+        for _ in 0..2 {
+            m.update([MenuInput::default(); 4], press(|m| m.down = true));
+        }
+        assert_eq!(m.mode(), GameMode::Local(4));
+        let ok = press(|m| m.confirm = true);
+        step(&mut m, &[ok]);
+        // P3 and P4 steer their own cursors.
+        step(&mut m, &[MenuInput::default(), MenuInput::default(), press(|m| m.left = true), press(|m| m.down = true)]);
+        step(&mut m, &[ok, ok, ok]);
+        assert_eq!(run_until_start(&mut m), MenuOutcome::Stay, "P4 is still choosing");
+        step(&mut m, &[MenuInput::default(), MenuInput::default(), MenuInput::default(), ok]);
+        assert_eq!(
+            run_until_start(&mut m),
+            MenuOutcome::StartMatch {
+                departments: [E, F, F, M],
+                variants: [0, 0, 0, 1],
+                mode: GameMode::Local(4),
             }
         );
     }
 
     #[test]
     fn back_from_an_unlocked_select_returns_to_the_title() {
-        let mut m = Menu::select([Department::Sales, Department::HrLegal], [0, 0], false);
-        m.update([MenuInput::default(), press(|m| m.back = true)]);
+        let mut m = Menu::select([S, Department::HrLegal, E, F], [0; 4], GameMode::Local(2));
+        step(&mut m, &[MenuInput::default(), press(|m| m.back = true)]);
         assert_eq!(m.screen, Screen::Title);
     }
 
     #[test]
     fn up_down_switch_versions_without_moving_the_cursor() {
-        let mut m = Menu::select([Department::Engineering, Department::Finance], [0, 1], false);
+        let mut m = Menu::select([E, F, S, M], [0, 1, 0, 0], GameMode::Local(2));
         // P1 flips to version 2; P2 flips back to version 1 (wrapping either way).
-        m.update([press(|m| m.down = true), press(|m| m.up = true)]);
-        m.update([press(|m| m.confirm = true), press(|m| m.confirm = true)]);
+        step(&mut m, &[press(|m| m.down = true), press(|m| m.up = true)]);
+        step(&mut m, &[press(|m| m.confirm = true), press(|m| m.confirm = true)]);
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
-                departments: [Department::Engineering, Department::Finance],
-                variants: [1, 0],
-                vs_cpu: false,
+                departments: [E, F, S, M],
+                variants: [1, 0, 0, 0],
+                mode: GameMode::Local(2),
             }
         );
         // Reopening the select screen keeps the chosen versions.
         m.open_select();
-        assert!(matches!(m.screen, Screen::Select { variant: [1, 0], .. }));
+        assert!(matches!(m.screen, Screen::Select { variant: [1, 0, 0, 0], .. }));
     }
 
     #[test]

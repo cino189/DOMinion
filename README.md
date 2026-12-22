@@ -6,7 +6,7 @@
 
 - **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 6 department archetypes (**Engineering, Finance, Sales, HR/Legal, Corporate, Marketing**), and rule-based AI.
 - **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
-- **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2P split-keyboard + 1P vs CPU modes, and SF2-style HUD.
+- **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2-4 player (split keyboard + controllers) and 1P vs CPU modes, and SF2-style HUD.
 
 ---
 
@@ -20,7 +20,7 @@ Or play an existing stage bundle directly:
 ```bash
 cargo run -- play stages/demo_stage --p1 engineering --p2 finance
 ```
-The game opens on a **title screen** (choose **2 Players** or **1P vs CPU**), then a **character select** screen. It shows each department's stats (health, walk, dash, jump, meter gain) and its special move with its cooldown. Each player moves their cursor left/right to choose a department, presses up/down to switch between its two art versions (Version 1 / Version 2, cosmetic only) and confirms. In 1P vs CPU, P1 picks their own department and then the CPU's. `--p1` / `--p2` / `--p1-version` / `--p2-version` / `--cpu` set what is preselected; add `--quick` to skip the menu and start the match right away.
+The game opens on a **title screen** (choose **1P vs CPU** or **2, 3 or 4 Players**), then a **character select** screen. It shows each department's stats (health, walk, dash, jump, meter gain) and its special move with its cooldown. Each player moves their cursor left/right to choose a department, presses up/down to switch between its two art versions (Version 1 / Version 2, cosmetic only) and confirms. In 1P vs CPU, P1 picks their own department and then the CPU's. `--players 2..4` or `--cpu`, `--p1` … `--p4` and `--p1-version` … `--p4-version` set what is preselected; add `--quick` to skip the menu and start the match right away.
 
 | Menu | Player 1 | Player 2 | Controller |
 | :--- | :--- | :--- | :--- |
@@ -81,6 +81,15 @@ Each special goes on cooldown after use; the gauge under each health bar shows w
 | **Corporate** | **Restructuring:** a lunging command grab that can't be blocked. The opponent is lifted overhead while the power meter bounces; aim with the stick and press Special again to throw them (it throws on its own after 2.5 s). They take damage when they crash into the floor, a platform or a wall (a wall splat hits harder), and whatever they land on gets smashed. | 5.5 s |
 | **Marketing** | **Limited Time Offer:** three big see-through pop-up ads cover the opponent's side of the arena for 3 s, one of them stuck over the opponent and following them around. The opponent can clear them early: a light hit cracks a pop-up and a second one breaks it, a heavy hit breaks it at once, and a hit on its **[X]** corner closes it in one go. Broken pop-ups shatter into debris the opponent can pick up and throw. Marketing's own attacks pass through its ads. | 8 s |
 
+### 3 and 4 Players
+With more than two players the match is a free-for-all. Everyone can hit everyone, and the last one standing wins the round (at time over, the healthiest does). First to 2 rounds wins the match.
+
+- **Facing:** you face the nearest opponent. With opponents on both sides, hold a direction to turn to that side.
+- **Attacks:** a swing hits everyone it reaches. Corporate's grab takes only the nearest.
+- **Specials** that affect "the opponent" pick one: the nearest opponent in front of you, or the nearest behind if nobody is in front.
+- **Knocked out:** you sit out until the next round, and whatever you were holding breaks.
+- Starting positions move along one place each round.
+
 ### Combat Rules
 - **Charged throws.** The longer you hold the grab button, the harder you throw, as in Worms. The power meter above the fighter fills over 0.75 s, then bounces back down and up again for as long as you hold, so you have to time the release. While charging, the fighter stands still and the movement keys, d-pad or left stick aim the throw instead (keyboard and d-pad aim in 8 directions; the stick aims at any angle). The arrow from the fighter's chest shows the aim, and it keeps its last direction when you let go of the stick. With no direction held, the throw goes forward on a slight upward arc. A quick tap is a short lob.
 - **Perfect throws.** The thin magenta slot at the top of the meter is the perfect zone, about 1/12 s each time the meter peaks. The meter flashes while it is inside it. Releasing there throws about 18% faster, adds 30% damage and always knocks the opponent down.
@@ -95,7 +104,11 @@ Each special goes on cooldown after use; the gauge under each health bar shows w
 Fighter art lives in `assets/sprites/`: one 5×2 atlas per department plus `manifest.json`, which lists the frames and pose animations. The atlases are embedded in the `dom-fighter` binary, so edit them and rebuild. If a department's art is missing, that fighter falls back to the built-in vector drawing.
 
 ### Gamepads (Xbox, PlayStation, Switch Pro, …)
-Controllers are assigned in connection order: the **first pad is P1** and the **second is P2**. They can be hot-plugged, and the keyboard keeps working alongside them.
+Up to four controllers work at once. They can be hot-plugged, and the keyboard keeps working alongside them for P1 and P2.
+
+- **A controller for everyone:** they are assigned in connection order (first is P1, second is P2, and so on).
+- **3 or 4 players with fewer controllers:** the controllers take the last player slots, leaving P1 (then P2) to the keyboard. For example, with 4 players and 2 controllers, the controllers are P3 and P4. P3 and P4 always need a controller.
+- The character select screen shows what each player is using.
 
 | Action | Xbox controller |
 | :--- | :--- |
@@ -105,13 +118,13 @@ Controllers are assigned in connection order: the **first pad is P1** and the **
 | **Rip & Throw DOM Element** | `LB`, `RB` or `RT` (hold to charge the throw, aim with the left stick) |
 | **Rematch** | `Start` (Menu) |
 | **Back to character select** (after the match) | `B` or `Back` |
-| **Toggle 1P vs CPU / Local 2P** | `Back` (View) |
+| **Toggle 1P vs CPU / Local 2P** (two-fighter matches) | `Back` (View) |
 
 > **Linux build requirement:** gamepad support uses `libudev`. Install its headers first: `sudo dnf install systemd-devel` (Fedora) or `sudo apt install libudev-dev` (Debian/Ubuntu).
 
 ### Hotkeys During Match
-- **`F2`**: Toggle **Local 2-Player** (default) / **1P vs CPU** (or start with `--cpu`)
+- **`F2`**: Toggle **Local 2-Player** (default) / **1P vs CPU** (or start with `--cpu`); not available with 3 or 4 players
 - **`F3`**: Toggle live **Debug Hitboxes / Hurtboxes / Colliders**
-- **`F4` / `F5`**: Cycle P1 / P2 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`, `Corporate`, `Marketing`)
+- **`F4` / `F5` / `F6` / `F7`**: Cycle P1 / P2 / P3 / P4 Department Archetype (`Engineering`, `Finance`, `Sales`, `HR/Legal`, `Corporate`, `Marketing`)
 - **`R`**: Instant Rematch / Reset Arena Props
 - **`Esc`**: Back to the character select screen

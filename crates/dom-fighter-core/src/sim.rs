@@ -50,6 +50,8 @@ pub const GRAVITY: f32 = 1720.0;
 pub const ROUNDS_TO_WIN: u8 = 2;
 pub const ROUND_TIME_SECONDS: u32 = 99;
 pub const MAX_DOM_FRAGMENTS: usize = 96;
+/// Most fighters that can share the arena.
+pub const MAX_PLAYERS: usize = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeArenaObject {
@@ -245,7 +247,7 @@ pub struct AdPopup {
     /// Which ad copy/colour scheme to draw.
     pub variant: u8,
     /// Frames each slot must wait before it can hit this pop-up again (one hit per swing).
-    pub hit_lock: [u8; 2],
+    pub hit_lock: [u8; MAX_PLAYERS],
     /// Shake frames after a hit that didn't break it.
     pub shake: u8,
 }
@@ -312,8 +314,10 @@ struct LoosePropHit {
 pub struct MatchState {
     pub manifest: StageManifest,
     pub objects: Vec<RuntimeArenaObject>,
-    pub fighters: [FighterState; 2],
-    pub buffers: [InputBuffer; 2],
+    /// Two to `MAX_PLAYERS` fighters, indexed by slot. With more than two it is a free-for-all.
+    pub fighters: Vec<FighterState>,
+    pub buffers: Vec<InputBuffer>,
+    /// The CPU plays slot 1. Only applies to two-fighter matches (see `is_cpu`).
     pub p2_ai_enabled: bool,
     pub ai: AiController,
     pub projectiles: Vec<Projectile>,
@@ -340,17 +344,21 @@ impl MatchState {
         p2_dept: Department,
         p2_ai_enabled: bool,
     ) -> Self {
+        Self::with_players(manifest, &[p1_dept, p2_dept], p2_ai_enabled)
+    }
+
+    /// A match between `departments.len()` fighters (two to `MAX_PLAYERS`).
+    pub fn with_players(
+        manifest: StageManifest,
+        departments: &[Department],
+        p2_ai_enabled: bool,
+    ) -> Self {
+        assert_player_count(departments.len());
         let manifest = manifest.normalized_for_gameplay();
         let floor_y = manifest.floor_y.clamp(
             manifest.viewport_height * 0.45,
             manifest.viewport_height - 16.0,
         );
-        let p1_spawn = Vec2::new((manifest.viewport_width * 0.24).max(110.0), floor_y);
-        let p2_spawn = Vec2::new(
-            (manifest.viewport_width * 0.76).min(manifest.viewport_width - 110.0),
-            floor_y,
-        );
-
         let mut objects: Vec<RuntimeArenaObject> = manifest
             .objects
             .iter()
@@ -358,17 +366,22 @@ impl MatchState {
             .map(RuntimeArenaObject::new)
             .collect();
         Self::refresh_locked_children(&mut objects);
-        let fighters = [
-            FighterState::new(0, p1_dept, p1_spawn, Facing::Right),
-            FighterState::new(1, p2_dept, p2_spawn, Facing::Left),
-        ];
+        let n = departments.len();
+        let fighters: Vec<FighterState> = departments
+            .iter()
+            .enumerate()
+            .map(|(slot, &dept)| {
+                let (x, facing) = spawn_point(manifest.viewport_width, slot, n, 1);
+                FighterState::new(slot as u8, dept, Vec2::new(x, floor_y), facing)
+            })
+            .collect();
         let physics = DomPhysicsWorld::new(&manifest, floor_y, &objects, &fighters);
 
         Self {
             manifest,
             objects,
             fighters,
-            buffers: [InputBuffer::default(), InputBuffer::default()],
+            buffers: vec![InputBuffer::default(); n],
             p2_ai_enabled,
             ai: AiController::default(),
             projectiles: Vec::new(),
@@ -400,26 +413,89 @@ impl MatchState {
         self.timer_frames.div_ceil(60)
     }
 
+    /// Restarts as a two-fighter match.
     pub fn restart_match(&mut self, p1_dept: Department, p2_dept: Department) {
-        self.fighters[0].department = p1_dept;
-        self.fighters[1].department = p2_dept;
-        self.fighters[0].rounds_won = 0;
-        self.fighters[1].rounds_won = 0;
-        self.fighters[0].meter = 25.0;
-        self.fighters[1].meter = 25.0;
+        self.restart_with_players(&[p1_dept, p2_dept]);
+    }
+
+    /// Restarts the match with one fighter per entry of `departments` (two to `MAX_PLAYERS`).
+    pub fn restart_with_players(&mut self, departments: &[Department]) {
+        assert_player_count(departments.len());
+        self.fighters.truncate(departments.len());
+        for (slot, &dept) in departments.iter().enumerate() {
+            if slot == self.fighters.len() {
+                // `start_round` below puts it on its spawn point.
+                self.fighters
+                    .push(FighterState::new(slot as u8, dept, Vec2::ZERO, Facing::Right));
+            }
+            let f = &mut self.fighters[slot];
+            f.department = dept;
+            f.rounds_won = 0;
+            f.meter = 25.0;
+        }
+        self.buffers
+            .resize_with(departments.len(), InputBuffer::default);
         self.round_number = 1;
         self.start_round();
     }
 
+    /// Whether `slot` is played by the CPU.
+    pub fn is_cpu(&self, slot: usize) -> bool {
+        self.p2_ai_enabled && slot == 1 && self.fighters.len() == 2
+    }
+
+    /// Whether `slot` is still in the round.
+    fn is_alive(&self, slot: usize) -> bool {
+        let f = &self.fighters[slot];
+        f.hp > 0.0 && f.status != FighterStatus::Ko
+    }
+
+    /// Everyone still in the round except `slot`.
+    fn living_opponents(&self, slot: usize) -> Vec<usize> {
+        (0..self.fighters.len())
+            .filter(|&o| o != slot && self.is_alive(o))
+            .collect()
+    }
+
+    /// The opponent `slot` is up against: the nearest one still standing, preferring those in
+    /// front of the fighter and those not being carried by someone.
+    pub fn target_of(&self, slot: usize) -> usize {
+        let me = &self.fighters[slot];
+        self.living_opponents(slot)
+            .into_iter()
+            .min_by(|&a, &b| {
+                let rank = |o: usize| {
+                    let f = &self.fighters[o];
+                    let carried = matches!(f.status, FighterStatus::Carried { .. });
+                    let behind = (f.pos.x - me.pos.x) * me.facing.sign() < 0.0;
+                    (carried, behind)
+                };
+                rank(a)
+                    .cmp(&rank(b))
+                    .then(self.distance(slot, a).total_cmp(&self.distance(slot, b)))
+            })
+            // Everyone else is down: any other fighter will do.
+            .unwrap_or(if slot == 0 { 1 } else { 0 })
+    }
+
+    fn distance(&self, a: usize, b: usize) -> f32 {
+        (self.fighters[a].pos - self.fighters[b].pos).length()
+    }
+
+    /// The fighter `slot` is carrying overhead, if any.
+    fn carried_by(&self, slot: usize) -> Option<usize> {
+        self.fighters
+            .iter()
+            .position(|f| matches!(f.status, FighterStatus::Carried { by } if by as usize == slot))
+    }
+
     pub fn start_round(&mut self) {
         let floor_y = self.effective_floor_y();
-        let p1_spawn = Vec2::new((self.manifest.viewport_width * 0.24).max(110.0), floor_y);
-        let p2_spawn = Vec2::new(
-            (self.manifest.viewport_width * 0.76).min(self.manifest.viewport_width - 110.0),
-            floor_y,
-        );
-        self.fighters[0].reset_for_round(p1_spawn, Facing::Right);
-        self.fighters[1].reset_for_round(p2_spawn, Facing::Left);
+        let n = self.fighters.len();
+        for (slot, f) in self.fighters.iter_mut().enumerate() {
+            let (x, facing) = spawn_point(self.manifest.viewport_width, slot, n, self.round_number);
+            f.reset_for_round(Vec2::new(x, floor_y), facing);
+        }
         for buf in &mut self.buffers {
             buf.clear();
         }
@@ -442,41 +518,39 @@ impl MatchState {
         self.phase = RoundPhase::Intro { frames_left: 55 };
     }
 
-    /// Advance the deterministic simulation by exactly one 60 Hz frame (`1/60s`).
+    /// `tick_players` for a two-fighter match.
     pub fn tick(&mut self, p1_input: RawInput, p2_human_input: RawInput) {
+        self.tick_players(&[p1_input, p2_human_input]);
+    }
+
+    /// Advance the deterministic simulation by exactly one 60 Hz frame (`1/60s`). `inputs` is
+    /// indexed by slot; missing entries count as no input.
+    pub fn tick_players(&mut self, inputs: &[RawInput]) {
         self.tick_count += 1;
 
-        let p2_input = if self.p2_ai_enabled {
-            if matches!(self.phase, RoundPhase::Fighting) {
-                self.ai.next_input(
-                    &self.fighters[1],
-                    &self.fighters[0],
-                    &self.objects,
-                    &self.ad_popups,
-                    &mut self.rng,
-                )
-            } else {
-                RawInput::default()
+        for slot in 0..self.fighters.len() {
+            let mut input = inputs.get(slot).copied().unwrap_or_default();
+            if self.is_cpu(slot) {
+                input = if matches!(self.phase, RoundPhase::Fighting) {
+                    self.ai.next_input(
+                        &self.fighters[slot],
+                        &self.fighters[0],
+                        &self.objects,
+                        &self.ad_popups,
+                        &mut self.rng,
+                    )
+                } else {
+                    RawInput::default()
+                };
             }
-        } else {
-            p2_human_input
-        };
-
-        // Sales' "Quick Question" flips the confused fighter's directions before they are buffered.
-        let p1_input = if self.fighters[0].confused_frames > 0 {
-            p1_input.inverted()
-        } else {
-            p1_input
-        };
-        let p2_input = if self.fighters[1].confused_frames > 0 {
-            p2_input.inverted()
-        } else {
-            p2_input
-        };
-
-        // Always push inputs into the 6-frame buffer even during hitstop so cancels feel snappy!
-        self.buffers[0].push_frame(p1_input);
-        self.buffers[1].push_frame(p2_input);
+            // Sales' "Quick Question" flips the confused fighter's directions before they are
+            // buffered.
+            if self.fighters[slot].confused_frames > 0 {
+                input = input.inverted();
+            }
+            // Always push inputs into the 6-frame buffer even during hitstop so cancels feel snappy!
+            self.buffers[slot].push_frame(input);
+        }
 
         // Smooth delayed health bar drain & decay screen shake / particles / callouts
         for f in &mut self.fighters {
@@ -517,8 +591,9 @@ impl MatchState {
                 winner_slot,
                 frames_left,
             } => {
-                self.step_fighter_physics_only(0);
-                self.step_fighter_physics_only(1);
+                for slot in 0..self.fighters.len() {
+                    self.step_fighter_physics_only(slot);
+                }
                 let _ = self.step_box2d_world(false);
                 if frames_left <= 1 {
                     if let Some(w) = winner_slot {
@@ -538,8 +613,9 @@ impl MatchState {
                 return;
             }
             RoundPhase::MatchOver { .. } => {
-                self.step_fighter_physics_only(0);
-                self.step_fighter_physics_only(1);
+                for slot in 0..self.fighters.len() {
+                    self.step_fighter_physics_only(slot);
+                }
                 let _ = self.step_box2d_world(false);
                 return;
             }
@@ -555,7 +631,7 @@ impl MatchState {
         self.update_auto_facing();
 
         // Update fighters (actions + physics)
-        for slot in 0..2 {
+        for slot in 0..self.fighters.len() {
             self.step_fighter(slot);
         }
 
@@ -657,7 +733,7 @@ impl MatchState {
 
         // 2. Sync dislodged loose DOM props & resolve Box2D capsule impacts from swatted props!
         let mut loose_fighter_hits: Vec<LoosePropHit> = Vec::new();
-        for idx in 0..self.objects.len() {
+        'objects: for idx in 0..self.objects.len() {
             if !self.objects[idx].intact || !self.objects[idx].dislodged {
                 continue;
             }
@@ -675,101 +751,102 @@ impl MatchState {
 
             if allow_prop_fighter_hits {
                 if let Some(owner) = self.objects[idx].hazard_owner {
-                    let enemy_slot = if owner == 0 { 1usize } else { 0usize };
-                    let prop_rect = self.objects[idx].world_rect();
-                    let box2d_impact = events
-                        .loose_fighter_impacts
-                        .iter()
-                        .filter(|&&(imp_oid, slot, _, _)| {
-                            imp_oid == oid && slot as usize == enemy_slot
-                        })
-                        .max_by(|a, b| a.3.total_cmp(&b.3));
-                    let aabb_hit = self.fighters[enemy_slot]
-                        .hurtbox()
-                        .map(|h| prop_rect.intersects(h.rect))
-                        .unwrap_or(false);
+                    for enemy_slot in self.living_opponents(owner as usize) {
+                        let prop_rect = self.objects[idx].world_rect();
+                        let box2d_impact = events
+                            .loose_fighter_impacts
+                            .iter()
+                            .filter(|&&(imp_oid, slot, _, _)| {
+                                imp_oid == oid && slot as usize == enemy_slot
+                            })
+                            .max_by(|a, b| a.3.total_cmp(&b.3));
+                        let aabb_hit = self.fighters[enemy_slot]
+                            .hurtbox()
+                            .map(|h| prop_rect.intersects(h.rect))
+                            .unwrap_or(false);
 
-                    if let Some(&(_, _, _, approach_px)) =
-                        box2d_impact.filter(|_| effective_speed >= 155.0)
-                    {
-                        let hit_speed = effective_speed.max(approach_px);
-                        let dir = if pre_vel.x.abs() > 5.0 {
-                            pre_vel.x.signum()
-                        } else if self.fighters[enemy_slot].pos.x >= self.objects[idx].dynamic_pos.x
+                        if let Some(&(_, _, _, approach_px)) =
+                            box2d_impact.filter(|_| effective_speed >= 155.0)
                         {
-                            1.0
-                        } else {
-                            -1.0
-                        };
-                        let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
-                        let size_mult = prop_size_damage_factor(Vec2::new(
-                            self.objects[idx].data.rect.w,
-                            self.objects[idx].data.rect.h,
-                        ));
-                        let dmg = ((hit_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
-                        let kb = (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
-                        let shatter = hit_speed > 540.0;
-                        let hb = Hitbox {
-                            rect: prop_rect.expand(16.0),
-                            damage: dmg,
-                            chip_damage: (dmg * 0.16).max(4.0),
-                            hitstun_frames: 16,
-                            blockstun_frames: 10,
-                            hitstop_frames: 5,
-                            knockback: Vec2::new(dir * kb, -115.0),
-                            is_heavy: hit_speed > 360.0,
-                            unblockable_grab: false,
-                            knockdown: shatter,
-                        };
-                        self.objects[idx].hazard_owner = None;
-                        loose_fighter_hits.push(LoosePropHit {
-                            attacker: owner as usize,
-                            defender: enemy_slot,
-                            oid,
-                            hb,
-                            pos: self.objects[idx].dynamic_pos,
-                            size: self.objects[idx].dynamic_size,
-                            rot: self.objects[idx].rotation,
-                            vel: pre_vel,
-                            shatter,
-                        });
-                        continue;
-                    } else if aabb_hit && effective_speed >= 155.0 {
-                        let dir = if pre_vel.x >= 0.0 { 1.0 } else { -1.0 };
-                        let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
-                        let size_mult = prop_size_damage_factor(Vec2::new(
-                            self.objects[idx].data.rect.w,
-                            self.objects[idx].data.rect.h,
-                        ));
-                        let dmg = ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
-                        let kb = (effective_speed * 0.46 * (0.80 + 0.25 * size_mult))
-                            .clamp(170.0, 460.0);
-                        let shatter = effective_speed > 540.0;
-                        let hb = Hitbox {
-                            rect: prop_rect,
-                            damage: dmg,
-                            chip_damage: (dmg * 0.16).max(4.0),
-                            hitstun_frames: 16,
-                            blockstun_frames: 10,
-                            hitstop_frames: 5,
-                            knockback: Vec2::new(dir * kb, -115.0),
-                            is_heavy: effective_speed > 360.0,
-                            unblockable_grab: false,
-                            knockdown: shatter,
-                        };
-                        self.objects[idx].hazard_owner = None;
-                        loose_fighter_hits.push(LoosePropHit {
-                            attacker: owner as usize,
-                            defender: enemy_slot,
-                            oid,
-                            hb,
-                            pos: self.objects[idx].dynamic_pos,
-                            size: self.objects[idx].dynamic_size,
-                            rot: self.objects[idx].rotation,
-                            vel: pre_vel,
-                            shatter,
-                        });
-                        continue;
+                            let hit_speed = effective_speed.max(approach_px);
+                            let dir = if pre_vel.x.abs() > 5.0 {
+                                pre_vel.x.signum()
+                            } else if self.fighters[enemy_slot].pos.x >= self.objects[idx].dynamic_pos.x
+                            {
+                                1.0
+                            } else {
+                                -1.0
+                            };
+                            let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
+                            let size_mult = prop_size_damage_factor(Vec2::new(
+                                self.objects[idx].data.rect.w,
+                                self.objects[idx].data.rect.h,
+                            ));
+                            let dmg = ((hit_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                            let kb = (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
+                            let shatter = hit_speed > 540.0;
+                            let hb = Hitbox {
+                                rect: prop_rect.expand(16.0),
+                                damage: dmg,
+                                chip_damage: (dmg * 0.16).max(4.0),
+                                hitstun_frames: 16,
+                                blockstun_frames: 10,
+                                hitstop_frames: 5,
+                                knockback: Vec2::new(dir * kb, -115.0),
+                                is_heavy: hit_speed > 360.0,
+                                unblockable_grab: false,
+                                knockdown: shatter,
+                            };
+                            self.objects[idx].hazard_owner = None;
+                            loose_fighter_hits.push(LoosePropHit {
+                                attacker: owner as usize,
+                                defender: enemy_slot,
+                                oid,
+                                hb,
+                                pos: self.objects[idx].dynamic_pos,
+                                size: self.objects[idx].dynamic_size,
+                                rot: self.objects[idx].rotation,
+                                vel: pre_vel,
+                                shatter,
+                            });
+                            continue 'objects;
+                        } else if aabb_hit && effective_speed >= 155.0 {
+                            let dir = if pre_vel.x >= 0.0 { 1.0 } else { -1.0 };
+                            let mass = self.objects[idx].data.physics.mass.clamp(0.6, 2.5);
+                            let size_mult = prop_size_damage_factor(Vec2::new(
+                                self.objects[idx].data.rect.w,
+                                self.objects[idx].data.rect.h,
+                            ));
+                            let dmg = ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                            let kb = (effective_speed * 0.46 * (0.80 + 0.25 * size_mult))
+                                .clamp(170.0, 460.0);
+                            let shatter = effective_speed > 540.0;
+                            let hb = Hitbox {
+                                rect: prop_rect,
+                                damage: dmg,
+                                chip_damage: (dmg * 0.16).max(4.0),
+                                hitstun_frames: 16,
+                                blockstun_frames: 10,
+                                hitstop_frames: 5,
+                                knockback: Vec2::new(dir * kb, -115.0),
+                                is_heavy: effective_speed > 360.0,
+                                unblockable_grab: false,
+                                knockdown: shatter,
+                            };
+                            self.objects[idx].hazard_owner = None;
+                            loose_fighter_hits.push(LoosePropHit {
+                                attacker: owner as usize,
+                                defender: enemy_slot,
+                                oid,
+                                hb,
+                                pos: self.objects[idx].dynamic_pos,
+                                size: self.objects[idx].dynamic_size,
+                                rot: self.objects[idx].rotation,
+                                vel: pre_vel,
+                                shatter,
+                            });
+                            continue 'objects;
+                        }
                     }
                 }
             }
@@ -812,13 +889,28 @@ impl MatchState {
         events
     }
 
+    /// Turns neutral grounded fighters toward an opponent: the nearest one on the side they are
+    /// holding, otherwise the nearest one. So with opponents on both sides the stick picks who to
+    /// face, while backing away from everyone still faces (and blocks) them.
     fn update_auto_facing(&mut self) {
-        let x0 = self.fighters[0].pos.x;
-        let x1 = self.fighters[1].pos.x;
-        for (idx, other_x) in [(0usize, x1), (1usize, x0)] {
-            let f = &mut self.fighters[idx];
-            if f.grounded && f.can_act() && (other_x - f.pos.x).abs() > 4.0 {
-                f.facing = if other_x >= f.pos.x {
+        for slot in 0..self.fighters.len() {
+            let f = &self.fighters[slot];
+            if !f.grounded || !f.can_act() {
+                continue;
+            }
+            let axis = self.buffers[slot].current().axis_x();
+            let nearest = self
+                .living_opponents(slot)
+                .into_iter()
+                .map(|o| (self.fighters[o].pos.x - f.pos.x, self.distance(slot, o)))
+                .min_by(|a, b| {
+                    let off_side = |dx: f32| axis == 0.0 || dx * axis <= 0.0;
+                    off_side(a.0)
+                        .cmp(&off_side(b.0))
+                        .then(a.1.total_cmp(&b.1))
+                });
+            if let Some((dx, _)) = nearest.filter(|(dx, _)| dx.abs() > 4.0) {
+                self.fighters[slot].facing = if dx >= 0.0 {
                     Facing::Right
                 } else {
                     Facing::Left
@@ -894,12 +986,7 @@ impl MatchState {
                 };
             }
             FighterStatus::CarryingFighter { frames, aim } => {
-                let victim = 1 - slot;
-                let still_carrying = matches!(
-                    self.fighters[victim].status,
-                    FighterStatus::Carried { by } if by as usize == slot
-                );
-                if !still_carrying {
+                if self.carried_by(slot).is_none() {
                     self.fighters[slot].status = FighterStatus::Idle;
                 } else {
                     // Rooted while carrying: the stick aims, Special throws.
@@ -922,7 +1009,7 @@ impl MatchState {
             }
             FighterStatus::Carried { by } => {
                 let carrier = by as usize;
-                let carried = carrier < 2
+                let carried = carrier < self.fighters.len()
                     && carrier != slot
                     && matches!(
                         self.fighters[carrier].status,
@@ -1174,12 +1261,10 @@ impl MatchState {
         let dept = self.fighters[slot].department;
         let pos = self.fighters[slot].pos;
         let head = Vec2::new(pos.x, pos.y - 108.0);
-        let opp = 1 - slot;
+        let opp = self.target_of(slot);
         let opp_head = Vec2::new(self.fighters[opp].pos.x, self.fighters[opp].pos.y - 112.0);
-        let opp_targetable = !matches!(
-            self.fighters[opp].status,
-            FighterStatus::Ko | FighterStatus::Carried { .. }
-        );
+        let opp_targetable = self.is_alive(opp)
+            && !matches!(self.fighters[opp].status, FighterStatus::Carried { .. });
 
         match (dept, kind) {
             (Department::Engineering, MoveKind::Special) => {
@@ -1291,7 +1376,7 @@ impl MatchState {
                 max_ttl: ttl,
                 hp: AD_POPUP_HP,
                 variant: (variant_base + i as u8) % 4,
-                hit_lock: [0; 2],
+                hit_lock: [0; MAX_PLAYERS],
                 shake: 0,
             });
         }
@@ -1304,7 +1389,7 @@ impl MatchState {
         if self.ad_popups.is_empty() {
             return;
         }
-        let hitboxes = [self.fighters[0].attack_reach(), self.fighters[1].attack_reach()];
+        let hitboxes: Vec<_> = self.fighters.iter().map(|f| f.attack_reach()).collect();
         let mut shattered: Vec<(AdPopup, usize, bool)> = Vec::new();
         let mut i = 0;
         while i < self.ad_popups.len() {
@@ -1435,6 +1520,13 @@ impl MatchState {
         self.physics.spawn_loose_prop(id, center, size, 0.8, vel, spin);
     }
 
+    /// Whether any fighter is using object `id` as a platform.
+    fn is_stood_on(&self, id: u32) -> bool {
+        self.fighters
+            .iter()
+            .any(|f| f.standing_on_object == Some(id))
+    }
+
     /// Whether `obj` can be ripped off the page and thrown (by a grab or Parallel Deploy).
     fn is_grabbable_prop(&self, obj: &RuntimeArenaObject) -> bool {
         let is_oversized = (obj.data.rect.w > 260.0 && obj.data.rect.h > 140.0)
@@ -1442,8 +1534,7 @@ impl MatchState {
         obj.intact
             && !obj.locked_in_parent
             && obj.grabbed_by.is_none()
-            && self.fighters[0].standing_on_object != Some(obj.data.id)
-            && self.fighters[1].standing_on_object != Some(obj.data.id)
+            && !self.is_stood_on(obj.data.id)
             && (!is_oversized || obj.data.is_melee_bar())
             && (obj.data.role == ObjectRole::ProjectileAmmo || obj.data.physics.detach_on_grab)
     }
@@ -1473,7 +1564,7 @@ impl MatchState {
         let pos = self.fighters[slot].pos;
         for (i, &(idx, _, _)) in picks.iter().enumerate() {
             let aim = if n == 1 {
-                let to_opp = self.fighters[1 - slot].body_rect().center() - center;
+                let to_opp = self.fighters[self.target_of(slot)].body_rect().center() - center;
                 Vec2::new(to_opp.x, to_opp.y - 40.0).normalized_or_zero()
             } else {
                 // From 200 degrees (left, a little down) to -20 degrees (right, a little down).
@@ -1622,7 +1713,9 @@ impl MatchState {
 
     /// Corporate throws the opponent it is carrying along `aim`, with the power from the meter.
     fn throw_carried_fighter(&mut self, slot: usize, frames: u16, aim: Vec2) {
-        let victim = 1 - slot;
+        let Some(victim) = self.carried_by(slot) else {
+            return;
+        };
         let dept = self.fighters[slot].department;
         let pos = self.fighters[slot].pos;
         let power = throw_power_for_frames(frames);
@@ -1662,7 +1755,7 @@ impl MatchState {
         let Some(thrower) = self.fighters[slot].thrown_by else {
             return;
         };
-        let thrower = (thrower as usize).min(1);
+        let thrower = (thrower as usize).min(self.fighters.len() - 1);
         let half_w = self.fighters[slot].department.stats().width * 0.5;
         let min_x = half_w + 16.0;
         let max_x = (self.manifest.viewport_width - half_w - 16.0).max(min_x + 40.0);
@@ -2052,7 +2145,8 @@ impl MatchState {
             self.fighters[slot].vel.y += GRAVITY * FIXED_DT;
         }
 
-        self.fighters[slot].pos += self.fighters[slot].vel * FIXED_DT;
+        let vel = self.fighters[slot].vel;
+        self.fighters[slot].pos += vel * FIXED_DT;
 
         // Clamp horizontal arena boundaries & top ceiling so fighters can never fly off-screen
         let min_x = half_w + 16.0;
@@ -2119,23 +2213,28 @@ impl MatchState {
     }
 
     fn resolve_fighter_pushboxes(&mut self) {
-        if self
-            .fighters
-            .iter()
-            .any(|f| matches!(f.status, FighterStatus::Carried { .. }))
-        {
-            return;
-        }
-        let r0 = self.fighters[0].body_rect();
-        let r1 = self.fighters[1].body_rect();
-        if let Some(overlap) = r0.intersection(r1) {
-            let push = (overlap.w * 0.5).min(14.0);
-            if self.fighters[0].pos.x <= self.fighters[1].pos.x {
-                self.fighters[0].pos.x -= push;
-                self.fighters[1].pos.x += push;
-            } else {
-                self.fighters[0].pos.x += push;
-                self.fighters[1].pos.x -= push;
+        // Fighters who are out or held overhead don't take up floor space.
+        let solid: Vec<usize> = (0..self.fighters.len())
+            .filter(|&s| {
+                self.is_alive(s)
+                    && !matches!(self.fighters[s].status, FighterStatus::Carried { .. })
+            })
+            .collect();
+        for (i, &a) in solid.iter().enumerate() {
+            for &b in &solid[i + 1..] {
+                let ra = self.fighters[a].body_rect();
+                let rb = self.fighters[b].body_rect();
+                let Some(overlap) = ra.intersection(rb) else {
+                    continue;
+                };
+                let push = (overlap.w * 0.5).min(14.0);
+                let dir = if self.fighters[a].pos.x <= self.fighters[b].pos.x {
+                    1.0
+                } else {
+                    -1.0
+                };
+                self.fighters[a].pos.x -= dir * push;
+                self.fighters[b].pos.x += dir * push;
             }
         }
     }
@@ -2200,12 +2299,12 @@ impl MatchState {
     }
 
     fn resolve_melee_hits(&mut self) {
-        let hb0 = self.fighters[0].active_hitbox();
-        let hb1 = self.fighters[1].active_hitbox();
-        let mut bat_used = [false; 2];
+        let hitboxes: Vec<Option<Hitbox>> =
+            self.fighters.iter().map(|f| f.active_hitbox()).collect();
+        let mut bat_used = vec![false; self.fighters.len()];
 
         // Allow melee attacks & bat swings to swat loose Box2D props, kick debris, and damage HazardProps!
-        for (slot, maybe_hb) in [(0usize, hb0), (1usize, hb1)] {
+        for (slot, &maybe_hb) in hitboxes.iter().enumerate() {
             let Some(hb) = maybe_hb else {
                 continue;
             };
@@ -2272,16 +2371,27 @@ impl MatchState {
             }
         }
 
-        for (attacker, defender, maybe_hb) in [(0usize, 1usize, hb0), (1usize, 0usize, hb1)] {
+        for (attacker, &maybe_hb) in hitboxes.iter().enumerate() {
             let Some(hb) = maybe_hb else {
                 continue;
             };
-            let Some(hurt) = self.fighters[defender].hurtbox() else {
+            // A swing hits everyone it reaches, nearest first; a command grab takes one of them.
+            let mut hits: Vec<(usize, Rect)> = self
+                .living_opponents(attacker)
+                .into_iter()
+                .filter_map(|d| Some((d, self.fighters[d].hurtbox()?.rect)))
+                .filter(|(_, hurt)| hb.rect.intersects(*hurt))
+                .collect();
+            hits.sort_by(|a, b| {
+                self.distance(attacker, a.0)
+                    .total_cmp(&self.distance(attacker, b.0))
+            });
+            if hb.unblockable_grab {
+                hits.truncate(1);
+            }
+            let Some(&(_, first_hurt)) = hits.first() else {
                 continue;
             };
-            if !hb.rect.intersects(hurt.rect) {
-                continue;
-            }
 
             let mut is_bat_swing = false;
             // Mark attack hit_connected so a single swing only hits once
@@ -2295,15 +2405,16 @@ impl MatchState {
                 is_bat_swing = matches!(spec.kind, MoveKind::BatLight | MoveKind::BatHeavy);
             }
 
-            let contact_pt = hb
-                .rect
-                .intersection(hurt.rect)
-                .map(|r| r.center())
-                .unwrap_or_else(|| hurt.rect.center());
-
-            self.apply_hit_to_fighter(attacker, defender, hb);
+            for &(defender, _) in &hits {
+                self.apply_hit_to_fighter(attacker, defender, hb);
+            }
 
             if is_bat_swing && !bat_used[attacker] {
+                let contact_pt = hb
+                    .rect
+                    .intersection(first_hurt)
+                    .map(|r| r.center())
+                    .unwrap_or_else(|| first_hurt.center());
                 self.consume_held_bat_durability(attacker, contact_pt);
             }
         }
@@ -2554,64 +2665,70 @@ impl MatchState {
 
             let pr = proj.rect();
 
-            // Check collision with enemy fighter!
-            let enemy_slot = if proj.owner_slot == 0 { 1usize } else { 0usize };
+            // Check collision with enemy fighters (the closest one if it touches several)!
             let attacker_slot = proj.owner_slot as usize;
-            if let Some(hurt) = self.fighters[enemy_slot].hurtbox() {
-                if pr.intersects(hurt.rect) {
-                    let impact = thrown_prop_impact(
-                        &proj,
-                        visual_size,
-                        is_spear,
-                        heavy_knockdown,
-                        hurt.rect,
-                        self.fighters[enemy_slot].facing,
-                    );
-                    let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
-                    let is_big_impact = impact.damage >= 52.0 || impact.knockdown;
-                    let hb = Hitbox {
-                        rect: pr,
-                        damage: impact.damage,
-                        chip_damage: (impact.damage * 0.16).max(3.0),
-                        hitstun_frames: if is_big_impact { 21 } else { 15 }
-                            + if impact.zone == HitZone::Head { 6 } else { 0 },
-                        blockstun_frames: if is_big_impact { 13 } else { 10 },
-                        hitstop_frames: if is_big_impact { 8 } else { 5 },
-                        knockback: Vec2::new(dir * impact.knockback, impact.lift),
-                        is_heavy: is_big_impact,
-                        unblockable_grab: false,
-                        knockdown: impact.knockdown,
-                    };
-                    self.apply_hit_to_fighter(attacker_slot, enemy_slot, hb);
-                    let landed = matches!(
-                        self.fighters[enemy_slot].status,
-                        FighterStatus::Hitstun { .. }
-                            | FighterStatus::Knockdown { .. }
-                            | FighterStatus::Ko
-                    );
-                    if landed {
-                        self.spawn_impact_callout(proj.pos, &impact);
-                    }
-                    self.physics.remove_thrown_prop(proj.uid);
-                    self.spawn_uv_shatter(
+            let struck = self
+                .living_opponents(attacker_slot)
+                .into_iter()
+                .filter_map(|o| Some((o, self.fighters[o].hurtbox()?)))
+                .filter(|(_, hurt)| pr.intersects(hurt.rect))
+                .min_by(|(_, a), (_, b)| {
+                    let d = |r: Rect| (r.center() - proj.pos).length_sq();
+                    d(a.rect).total_cmp(&d(b.rect))
+                });
+            if let Some((enemy_slot, hurt)) = struck {
+                let impact = thrown_prop_impact(
+                    &proj,
+                    visual_size,
+                    is_spear,
+                    heavy_knockdown,
+                    hurt.rect,
+                    self.fighters[enemy_slot].facing,
+                );
+                let dir = if proj.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                let is_big_impact = impact.damage >= 52.0 || impact.knockdown;
+                let hb = Hitbox {
+                    rect: pr,
+                    damage: impact.damage,
+                    chip_damage: (impact.damage * 0.16).max(3.0),
+                    hitstun_frames: if is_big_impact { 21 } else { 15 }
+                        + if impact.zone == HitZone::Head { 6 } else { 0 },
+                    blockstun_frames: if is_big_impact { 13 } else { 10 },
+                    hitstop_frames: if is_big_impact { 8 } else { 5 },
+                    knockback: Vec2::new(dir * impact.knockback, impact.lift),
+                    is_heavy: is_big_impact,
+                    unblockable_grab: false,
+                    knockdown: impact.knockdown,
+                };
+                self.apply_hit_to_fighter(attacker_slot, enemy_slot, hb);
+                let landed = matches!(
+                    self.fighters[enemy_slot].status,
+                    FighterStatus::Hitstun { .. }
+                        | FighterStatus::Knockdown { .. }
+                        | FighterStatus::Ko
+                );
+                if landed {
+                    self.spawn_impact_callout(proj.pos, &impact);
+                }
+                self.physics.remove_thrown_prop(proj.uid);
+                self.spawn_uv_shatter(
+                    object_id,
+                    proj.pos,
+                    visual_size,
+                    proj.rotation,
+                    Vec2::new(proj.vel.x * 0.22, -135.0),
+                    9,
+                );
+                if container {
+                    self.burst_container_cargo(
                         object_id,
                         proj.pos,
                         visual_size,
-                        proj.rotation,
-                        Vec2::new(proj.vel.x * 0.22, -135.0),
-                        9,
+                        proj.vel,
+                        proj.owner_slot,
                     );
-                    if container {
-                        self.burst_container_cargo(
-                            object_id,
-                            proj.pos,
-                            visual_size,
-                            proj.vel,
-                            proj.owner_slot,
-                        );
-                    }
-                    continue;
                 }
+                continue;
             }
 
             remaining.push(proj);
@@ -2628,8 +2745,6 @@ impl MatchState {
         blast_origin: Vec2,
         max_count: usize,
     ) -> usize {
-        let standing_0 = self.fighters[0].standing_on_object;
-        let standing_1 = self.fighters[1].standing_on_object;
         let vw = self.manifest.viewport_width;
 
         let mut candidates: Vec<(usize, f32)> = self
@@ -2643,8 +2758,7 @@ impl MatchState {
                     && !obj.dislodged
                     && !obj.locked_in_parent
                     && obj.grabbed_by.is_none()
-                    && standing_0 != Some(obj.data.id)
-                    && standing_1 != Some(obj.data.id)
+                    && !self.is_stood_on(obj.data.id)
                     && (!is_oversized || obj.data.is_melee_bar())
                     && (obj.data.role == ObjectRole::ProjectileAmmo
                         || obj.data.physics.detach_on_grab);
@@ -2940,38 +3054,39 @@ impl MatchState {
     }
 
     fn check_round_end(&mut self) {
-        let p1_dead = self.fighters[0].hp <= 0.0;
-        let p2_dead = self.fighters[1].hp <= 0.0;
         let timeout = self.timer_frames == 0;
+        let mut newly_out = Vec::new();
+        for (slot, f) in self.fighters.iter_mut().enumerate() {
+            if f.hp <= 0.0 && f.status != FighterStatus::Ko {
+                f.status = FighterStatus::Ko;
+                f.thrown_by = None;
+                f.confused_frames = 0;
+                newly_out.push(slot);
+            }
+        }
+        let alive: Vec<usize> = (0..self.fighters.len())
+            .filter(|&s| self.is_alive(s))
+            .collect();
 
-        if !p1_dead && !p2_dead && !timeout {
+        if alive.len() > 1 && !timeout {
+            for slot in newly_out {
+                self.eliminate_fighter(slot);
+            }
             return;
         }
 
-        let winner_slot = if p1_dead && p2_dead {
-            None
-        } else if p2_dead {
-            Some(0u8)
-        } else if p1_dead {
-            Some(1u8)
-        } else {
-            let pct0 = self.fighters[0].hp / self.fighters[0].max_hp;
-            let pct1 = self.fighters[1].hp / self.fighters[1].max_hp;
-            if (pct0 - pct1).abs() < 1e-4 {
-                None
-            } else if pct0 > pct1 {
-                Some(0u8)
-            } else {
-                Some(1u8)
-            }
-        };
-
-        if p1_dead {
-            self.fighters[0].status = FighterStatus::Ko;
-        }
-        if p2_dead {
-            self.fighters[1].status = FighterStatus::Ko;
-        }
+        // Last one standing, or the healthiest at time over; a tie is a draw.
+        let pct = |s: usize| self.fighters[s].hp / self.fighters[s].max_hp;
+        let winner_slot = alive
+            .iter()
+            .copied()
+            .max_by(|&a, &b| pct(a).total_cmp(&pct(b)))
+            .filter(|&best| {
+                alive
+                    .iter()
+                    .all(|&o| o == best || pct(best) - pct(o) >= 1e-4)
+            })
+            .map(|s| s as u8);
 
         if let Some(w) = winner_slot {
             self.fighters[w as usize].rounds_won += 1;
@@ -2991,6 +3106,34 @@ impl MatchState {
             winner_slot,
             frames_left: 110,
         };
+    }
+
+    /// `slot` was knocked out while others fight on: break what it was holding and clear the
+    /// pop-ups that were covering it.
+    fn eliminate_fighter(&mut self, slot: usize) {
+        let pos = self.fighters[slot].pos;
+        self.ad_popups.retain(|p| p.target as usize != slot);
+        if let Some(held) = self.fighters[slot].held_prop.take() {
+            if let Some(obj) = self
+                .objects
+                .iter_mut()
+                .find(|o| o.data.id == held.object_id)
+            {
+                obj.grabbed_by = None;
+            }
+            let at = Vec2::new(pos.x, pos.y - 80.0);
+            let vel = Vec2::new(0.0, -120.0);
+            self.spawn_uv_shatter(held.object_id, at, held.size, 0.0, vel, 6);
+            if held.kind == HeldPropKind::Container {
+                self.burst_container_cargo(held.object_id, at, held.size, vel, slot as u8);
+            }
+        }
+        self.screen_shake = self.screen_shake.max(9.0);
+        self.spawn_callout(
+            Vec2::new(pos.x, pos.y - 120.0),
+            &format!("P{} IS OUT!", slot + 1),
+            [255, 85, 85, 255],
+        );
     }
 
     fn spawn_dust(&mut self, foot: Vec2, count: usize) {
@@ -3172,6 +3315,32 @@ impl MatchState {
             color_rgba,
         });
     }
+}
+
+fn assert_player_count(n: usize) {
+    assert!(
+        (2..=MAX_PLAYERS).contains(&n),
+        "a match needs 2 to {MAX_PLAYERS} fighters, got {n}"
+    );
+}
+
+/// Where `slot` of `n` starts the round: x position and facing. Two fighters start on opposite
+/// sides; more are spread evenly and move one place along each round, so nobody is stuck in the
+/// middle all match.
+fn spawn_point(arena_w: f32, slot: usize, n: usize, round: u8) -> (f32, Facing) {
+    let frac = if n == 2 {
+        [0.24, 0.76][slot]
+    } else {
+        let place = (slot + (round as usize).saturating_sub(1)) % n;
+        0.12 + 0.76 * place as f32 / (n - 1) as f32
+    };
+    let x = (arena_w * frac).max(110.0).min(arena_w - 110.0);
+    let facing = if frac <= 0.5 {
+        Facing::Right
+    } else {
+        Facing::Left
+    };
+    (x, facing)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

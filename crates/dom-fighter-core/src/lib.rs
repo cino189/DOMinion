@@ -14,7 +14,7 @@ pub use fighter::{
 pub use input::{BufferedAction, InputBuffer, RawInput, INPUT_BUFFER_FRAMES};
 pub use manifest::{ArenaObject, StageManifest, StageSource};
 pub use math::{Hitbox, Hurtbox, Rect, Vec2};
-pub use sim::{DomFragment, MatchState, RoundPhase, FIXED_DT, FIXED_HZ};
+pub use sim::{DomFragment, MatchState, RoundPhase, FIXED_DT, FIXED_HZ, MAX_PLAYERS};
 
 #[cfg(test)]
 mod tests {
@@ -1984,5 +1984,141 @@ mod tests {
             state.fighters[1].hp < p2_hp_before,
             "thrown table cell from the floor pile should hit and damage P2"
         );
+    }
+
+    /// A free-for-all past the round intro, everyone standing on an empty floor.
+    fn free_for_all(depts: &[Department]) -> MatchState {
+        let mut manifest = sample_manifest();
+        manifest.objects.clear();
+        let mut state = MatchState::with_players(manifest, depts, false);
+        state.phase = RoundPhase::Fighting;
+        state
+    }
+
+    fn press(f: impl Fn(&mut RawInput)) -> RawInput {
+        let mut i = RawInput::default();
+        f(&mut i);
+        i
+    }
+
+    #[test]
+    fn four_players_spawn_apart_and_move_independently() {
+        let mut state = free_for_all(&[Department::Sales; 4]);
+        let start: Vec<f32> = state.fighters.iter().map(|f| f.pos.x).collect();
+        assert!(start.windows(2).all(|w| w[1] - w[0] > 150.0), "{start:?}");
+        let right = press(|i| i.right = true);
+        let left = press(|i| i.left = true);
+        for _ in 0..10 {
+            state.tick_players(&[right, RawInput::default(), left, right]);
+        }
+        let moved: Vec<f32> = state
+            .fighters
+            .iter()
+            .zip(&start)
+            .map(|(f, x)| f.pos.x - x)
+            .collect();
+        assert!(moved[0] > 5.0 && moved[1] == 0.0 && moved[2] < -5.0 && moved[3] > 5.0);
+    }
+
+    #[test]
+    fn free_for_all_round_ends_only_with_one_fighter_left() {
+        let mut state = free_for_all(&[Department::Sales; 4]);
+        for out in [0usize, 2] {
+            state.fighters[out].hp = 0.0;
+            state.tick_players(&[]);
+            assert_eq!(state.phase, RoundPhase::Fighting);
+            assert_eq!(state.fighters[out].status, FighterStatus::Ko);
+        }
+        // Fighters who are out stay out, whatever they press.
+        for _ in 0..90 {
+            state.tick_players(&[press(|i| i.right = true); 3]);
+        }
+        assert_eq!(state.fighters[0].status, FighterStatus::Ko);
+        state.fighters[3].hp = 0.0;
+        state.tick_players(&[]);
+        assert!(matches!(
+            state.phase,
+            RoundPhase::RoundOver { winner_slot: Some(1), .. }
+        ));
+        assert_eq!(state.fighters[1].rounds_won, 1);
+    }
+
+    #[test]
+    fn free_for_all_timeout_goes_to_the_healthiest_and_a_tie_is_a_draw() {
+        for (hp, winner) in [([0.5, 0.9, 0.7], Some(1)), ([0.9, 0.2, 0.9], None)] {
+            let mut state = free_for_all(&[Department::Sales; 3]);
+            for (f, pct) in state.fighters.iter_mut().zip(hp) {
+                f.hp = f.max_hp * pct;
+            }
+            state.timer_frames = 1;
+            state.tick_players(&[]);
+            assert!(
+                matches!(state.phase, RoundPhase::RoundOver { winner_slot, .. } if winner_slot == winner)
+            );
+        }
+    }
+
+    #[test]
+    fn stick_picks_who_to_face_when_surrounded() {
+        let mut state = free_for_all(&[Department::Sales; 3]);
+        for (slot, x) in [(0, 600.0), (1, 450.0), (2, 700.0)] {
+            state.fighters[slot].pos.x = x;
+        }
+        state.tick_players(&[]);
+        assert_eq!(state.fighters[0].facing, Facing::Right, "nearest is P3");
+        state.tick_players(&[press(|i| i.left = true)]);
+        assert_eq!(state.fighters[0].facing, Facing::Left);
+        assert_eq!(state.target_of(0), 1);
+        // Backing away from everyone keeps facing them, so blocking still works.
+        state.tick_players(&[RawInput::default(), press(|i| i.left = true)]);
+        assert_eq!(state.fighters[1].facing, Facing::Right);
+    }
+
+    #[test]
+    fn one_swing_hits_every_opponent_in_reach_but_a_grab_takes_one() {
+        let mut state = free_for_all(&[Department::Corporate, Department::Sales, Department::Sales]);
+        let line_up = |state: &mut MatchState| {
+            for (slot, x) in [(0, 500.0), (1, 548.0), (2, 550.0)] {
+                state.fighters[slot].pos.x = x;
+            }
+        };
+        // Overlapping fighters get pushed apart, so hold them in place until the swing lands.
+        for t in 0..12 {
+            line_up(&mut state);
+            state.tick_players(&[press(|i| i.light = t == 0)]);
+        }
+        for slot in [1, 2] {
+            assert!(state.fighters[slot].hp < state.fighters[slot].max_hp, "P{}", slot + 1);
+        }
+
+        state.start_round();
+        state.phase = RoundPhase::Fighting;
+        for t in 0..20 {
+            if !matches!(state.fighters[0].status, FighterStatus::CarryingFighter { .. }) {
+                line_up(&mut state);
+            }
+            state.tick_players(&[press(|i| i.special = t == 0)]);
+        }
+        let carried = state
+            .fighters
+            .iter()
+            .filter(|f| matches!(f.status, FighterStatus::Carried { by: 0 }))
+            .count();
+        assert_eq!(carried, 1);
+    }
+
+    #[test]
+    fn restart_can_change_the_number_of_players() {
+        let mut state = MatchState::new(sample_manifest(), Department::Sales, Department::Finance, true);
+        assert!(state.is_cpu(1));
+        state.restart_with_players(&[Department::Sales; 4]);
+        assert_eq!((state.fighters.len(), state.buffers.len()), (4, 4));
+        assert!(!state.is_cpu(1), "the CPU only plays two-fighter matches");
+        for _ in 0..120 {
+            state.tick_players(&[RawInput::default(); 4]);
+        }
+        state.restart_match(Department::Sales, Department::Finance);
+        assert_eq!(state.fighters.len(), 2);
+        state.tick(RawInput::default(), RawInput::default());
     }
 }

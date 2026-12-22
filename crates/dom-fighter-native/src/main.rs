@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 use dom_fighter_capture::{run_capture, CaptureArgs};
 use dom_fighter_core::{
     Department, MatchState, RawInput, Rect as CoreRect, RoundPhase, StageManifest, FIXED_DT,
+    MAX_PLAYERS,
 };
 use draw::{max_texture_side, rgb, upload_texture, Fonts};
 use image::{imageops::FilterType, DynamicImage, RgbaImage};
@@ -19,7 +20,7 @@ use macroquad::prelude::{
 };
 use gamepad::Gamepads;
 use fighter_sprites::FighterSprites;
-use menu::{Menu, MenuInput, MenuOutcome};
+use menu::{GameMode, Menu, MenuInput, MenuOutcome};
 use render::{draw_match, StageTextures};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -70,6 +71,14 @@ struct PlayArgs {
     #[arg(long, default_value = "finance")]
     p2: String,
 
+    /// Player 3 department, for 3 and 4 player matches. Preselected on the character select screen.
+    #[arg(long, default_value = "sales")]
+    p3: String,
+
+    /// Player 4 department, for 4 player matches. Preselected on the character select screen.
+    #[arg(long, default_value = "marketing")]
+    p4: String,
+
     /// Player 1 art version (1 or 2). Preselected on the character select screen.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
     p1_version: u8,
@@ -77,6 +86,18 @@ struct PlayArgs {
     /// Player 2 / CPU art version (1 or 2). Preselected on the character select screen.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
     p2_version: u8,
+
+    /// Player 3 art version (1 or 2). Preselected on the character select screen.
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
+    p3_version: u8,
+
+    /// Player 4 art version (1 or 2). Preselected on the character select screen.
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
+    p4_version: u8,
+
+    /// Number of local players (2 to 4). Players 3 and 4 need a controller.
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(2..=4), conflicts_with = "cpu")]
+    players: u8,
 
     /// Preselect 1P vs CPU mode instead of local 2-player (also toggleable with F2 / Back)
     #[arg(long)]
@@ -101,8 +122,13 @@ fn main() -> Result<()> {
                     stage_bundle: args.output,
                     p1: "engineering".to_string(),
                     p2: "finance".to_string(),
+                    p3: "sales".to_string(),
+                    p4: "marketing".to_string(),
                     p1_version: 1,
                     p2_version: 1,
+                    p3_version: 1,
+                    p4_version: 1,
+                    players: 2,
                     cpu: false,
                     quick: false,
                     debug_hitboxes: false,
@@ -146,8 +172,17 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
     let mut manifest =
         StageManifest::from_json_str(&raw_manifest).context("invalid stage manifest.json")?;
 
-    let p1_dept = Department::from_slug(&args.p1).unwrap_or(Department::Engineering);
-    let p2_dept = Department::from_slug(&args.p2).unwrap_or(Department::Finance);
+    let departments = [
+        Department::from_slug(&args.p1).unwrap_or(Department::Engineering),
+        Department::from_slug(&args.p2).unwrap_or(Department::Finance),
+        Department::from_slug(&args.p3).unwrap_or(Department::Sales),
+        Department::from_slug(&args.p4).unwrap_or(Department::Marketing),
+    ];
+    let mode = if args.cpu {
+        GameMode::VsCpu
+    } else {
+        GameMode::Local(args.players as usize)
+    };
 
     let bg_path = args.stage_bundle.join(&manifest.background_path);
     let bg_image = load_dynamic_image(&bg_path).ok();
@@ -184,16 +219,22 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
         }
     }
 
-    let mut state = MatchState::new(manifest, p1_dept, p2_dept, args.cpu);
+    let mut state = MatchState::with_players(manifest, &departments[..mode.players()], args.cpu);
     let win_w = state.manifest.viewport_width.clamp(960.0, 1440.0);
     let win_h = state.manifest.viewport_height.clamp(600.0, 900.0);
     let title = format!("DOM Fighter — {}", state.manifest.title);
 
     let debug_hitboxes = args.debug_hitboxes;
-    let variants = [args.p1_version - 1, args.p2_version - 1];
-    state.fighters[0].variant = variants[0];
-    state.fighters[1].variant = variants[1];
-    let menu = (!args.quick).then(|| Menu::title([p1_dept, p2_dept], variants, args.cpu));
+    let variants = [
+        args.p1_version - 1,
+        args.p2_version - 1,
+        args.p3_version - 1,
+        args.p4_version - 1,
+    ];
+    for (f, v) in state.fighters.iter_mut().zip(variants) {
+        f.variant = v;
+    }
+    let menu = (!args.quick).then(|| Menu::title(departments, variants, mode));
     let images = StageImages {
         bg_image,
         raw_sprites,
@@ -242,6 +283,8 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
             fonts,
             debug_hitboxes,
             menu,
+            departments,
+            variants,
             gamepads: Gamepads::new(),
             last_instant: Instant::now(),
             accumulator: 0.0,
@@ -301,6 +344,9 @@ struct DomFighterApp {
     debug_hitboxes: bool,
     /// `Some` while the title / character select screen is showing instead of the match.
     menu: Option<Menu>,
+    /// Last picks of all four players, including any not in the current match.
+    departments: [Department; MAX_PLAYERS],
+    variants: [u8; MAX_PLAYERS],
     gamepads: Gamepads,
     last_instant: Instant,
     accumulator: f32,
@@ -308,15 +354,25 @@ struct DomFighterApp {
 
 impl DomFighterApp {
     fn open_character_select(&mut self) {
-        let [f0, f1] = &self.state.fighters;
-        self.menu = Some(Menu::select(
-            [f0.department, f1.department],
-            [f0.variant, f1.variant],
-            self.state.p2_ai_enabled,
-        ));
+        for (slot, f) in self.state.fighters.iter().enumerate() {
+            self.departments[slot] = f.department;
+            self.variants[slot] = f.variant;
+        }
+        let mode = if self.state.is_cpu(1) {
+            GameMode::VsCpu
+        } else {
+            GameMode::Local(self.state.fighters.len())
+        };
+        self.menu = Some(Menu::select(self.departments, self.variants, mode));
     }
 
-    /// Runs one frame of the start menu and starts the match once both picks are locked in.
+    /// Restarts the match with the same players.
+    fn rematch(&mut self) {
+        let departments: Vec<_> = self.state.fighters.iter().map(|f| f.department).collect();
+        self.state.restart_with_players(&departments);
+    }
+
+    /// Runs one frame of the start menu and starts the match once every pick is locked in.
     fn update_menu(&mut self) {
         let keys = [
             MenuInput {
@@ -336,27 +392,36 @@ impl DomFighterApp {
                 back: pressed(&[KeyCode::Period, KeyCode::Key2, KeyCode::Kp2]),
             },
         ];
-        let (_, pad) = self.gamepads.poll();
-        let input = [keys[0].merge(pad.menu[0]), keys[1].merge(pad.menu[1])];
         let Some(menu) = self.menu.as_mut() else {
             return;
         };
+        self.gamepads.set_players(menu.mode().players());
+        let (_, pad) = self.gamepads.poll();
+        let mut input = pad.menu;
+        for (inp, k) in input.iter_mut().zip(keys) {
+            *inp = inp.merge(k);
+        }
+        let any = pad.menu_any.merge(keys[0]).merge(keys[1]);
         if let MenuOutcome::StartMatch {
-            departments: [p1, p2],
+            departments,
             variants,
-            vs_cpu,
-        } = menu.update(input)
+            mode,
+        } = menu.update(input, any)
         {
             self.menu = None;
-            self.state.p2_ai_enabled = vs_cpu;
-            self.state.fighters[0].variant = variants[0];
-            self.state.fighters[1].variant = variants[1];
-            self.state.restart_match(p1, p2);
+            self.departments = departments;
+            self.variants = variants;
+            self.state.p2_ai_enabled = mode == GameMode::VsCpu;
+            self.state
+                .restart_with_players(&departments[..mode.players()]);
+            for (f, v) in self.state.fighters.iter_mut().zip(variants) {
+                f.variant = v;
+            }
             self.accumulator = 0.0;
         }
     }
 
-    fn poll_inputs_and_hotkeys(&mut self) -> (RawInput, RawInput) {
+    fn poll_inputs_and_hotkeys(&mut self) -> [RawInput; MAX_PLAYERS] {
         let mut p1 = RawInput::default();
         let mut p2 = RawInput::default();
 
@@ -364,30 +429,29 @@ impl DomFighterApp {
         if pressed(&[KeyCode::Escape]) {
             to_menu = true;
         }
-        if pressed(&[KeyCode::F2]) {
+        // The CPU only plays two-fighter matches.
+        let can_toggle_cpu = self.state.fighters.len() == 2;
+        if can_toggle_cpu && pressed(&[KeyCode::F2]) {
             self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
         }
         if pressed(&[KeyCode::F3]) {
             self.debug_hitboxes = !self.debug_hitboxes;
         }
-        if pressed(&[KeyCode::F4]) {
-            let next_p1 = cycle_dept(self.state.fighters[0].department);
-            let next_p2 = if held(&[KeyCode::LeftShift, KeyCode::RightShift]) {
-                cycle_dept(self.state.fighters[1].department)
-            } else {
-                self.state.fighters[1].department
-            };
-            self.state.restart_match(next_p1, next_p2);
+        let mut departments: Vec<_> = self.state.fighters.iter().map(|f| f.department).collect();
+        let shift = held(&[KeyCode::LeftShift, KeyCode::RightShift]);
+        let mut restart = pressed(&[KeyCode::R]);
+        let cycle_keys = [KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7];
+        for (slot, dept) in departments.iter_mut().enumerate() {
+            // Shift + F4 also cycles P2.
+            if pressed(&cycle_keys[slot..=slot])
+                || (slot == 1 && shift && pressed(&[KeyCode::F4]))
+            {
+                *dept = cycle_dept(*dept);
+                restart = true;
+            }
         }
-        if pressed(&[KeyCode::F5]) {
-            let p1_d = self.state.fighters[0].department;
-            let next_p2 = cycle_dept(self.state.fighters[1].department);
-            self.state.restart_match(p1_d, next_p2);
-        }
-        if pressed(&[KeyCode::R]) {
-            let d0 = self.state.fighters[0].department;
-            let d1 = self.state.fighters[1].department;
-            self.state.restart_match(d0, d1);
+        if restart {
+            self.state.restart_with_players(&departments);
         }
 
         // Player 1 keyboard layout: WASD + J/K/L + U/E
@@ -410,25 +474,26 @@ impl DomFighterApp {
         p2.special = held(&[KeyCode::Slash, KeyCode::Key3, KeyCode::Kp3]);
         p2.grab = held(&[KeyCode::Semicolon, KeyCode::Key4, KeyCode::Kp4]);
 
-        let ([pad1, pad2], pad_hotkeys) = self.gamepads.poll();
-        // After a match, Ⓑ / Back on either controller returns to character select.
+        self.gamepads.set_players(self.state.fighters.len());
+        let (mut inputs, pad_hotkeys) = self.gamepads.poll();
+        // After a match, Ⓑ / Back on any controller returns to character select.
         let match_over = matches!(self.state.phase, RoundPhase::MatchOver { .. });
-        if match_over && pad_hotkeys.menu.iter().any(|m| m.back) {
+        if match_over && pad_hotkeys.menu_any.back {
             to_menu = true;
-        } else if pad_hotkeys.toggle_ai {
+        } else if can_toggle_cpu && pad_hotkeys.toggle_ai {
             self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
         }
         if pad_hotkeys.rematch {
-            let d0 = self.state.fighters[0].department;
-            let d1 = self.state.fighters[1].department;
-            self.state.restart_match(d0, d1);
+            self.rematch();
         }
 
         if to_menu {
             self.open_character_select();
-            return (RawInput::default(), RawInput::default());
+            return [RawInput::default(); MAX_PLAYERS];
         }
-        (gamepad::merge(p1, pad1), gamepad::merge(p2, pad2))
+        inputs[0] = gamepad::merge(p1, inputs[0]);
+        inputs[1] = gamepad::merge(p2, inputs[1]);
+        inputs
     }
 }
 
@@ -457,15 +522,15 @@ impl DomFighterApp {
         if let Some(menu) = &self.menu {
             self.accumulator = 0.0;
             let title = &self.state.manifest.title;
-            menu.draw(&self.fonts, screen, &self.textures, title);
+            menu.draw(&self.fonts, screen, &self.textures, title, self.gamepads.seated());
             return;
         }
 
-        let (p1_in, p2_in) = self.poll_inputs_and_hotkeys();
+        let inputs = self.poll_inputs_and_hotkeys();
 
         let mut steps = 0;
         while self.accumulator >= FIXED_DT && steps < 5 {
-            self.state.tick(p1_in, p2_in);
+            self.state.tick_players(&inputs);
             self.accumulator -= FIXED_DT;
             steps += 1;
         }

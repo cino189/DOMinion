@@ -72,17 +72,22 @@ fn random_input_soak_never_panics() {
         let mut rng = Lcg(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) + 1);
         let d0 = depts[seed as usize % depts.len()];
         let d1 = depts[(seed as usize / depts.len() + 1) % depts.len()];
-        let mut state = MatchState::new(demo_manifest(), d0, d1, false);
+        // Cycle through 2, 3 and 4 player matches.
+        let players = 2 + (seed % 3) as usize;
+        let roster: Vec<Department> = (0..players)
+            .map(|i| if i < 2 { [d0, d1][i] } else { depts[(seed as usize + i) % depts.len()] })
+            .collect();
+        let mut state = MatchState::with_players(demo_manifest(), &roster, false);
         for t in 0..ticks {
             if matches!(state.phase, RoundPhase::MatchOver { .. }) {
-                state.restart_match(d0, d1);
+                state.restart_with_players(&roster);
             }
-            let (a, b) = (rng.input(), rng.input());
-            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| state.tick(a, b)));
+            let inputs: Vec<RawInput> = roster.iter().map(|_| rng.input()).collect();
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| state.tick_players(&inputs)));
             if res.is_err() {
-                panic!("panic at seed {seed} tick {t} ({d0:?} vs {d1:?})");
+                panic!("panic at seed {seed} tick {t} ({roster:?})");
             }
-            grabs += (a.grab || b.grab) as u32;
+            grabs += inputs.iter().any(|i| i.grab) as u32;
             held += state
                 .fighters
                 .iter()

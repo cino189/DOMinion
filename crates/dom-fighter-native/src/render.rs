@@ -220,9 +220,8 @@ pub fn draw_match(
     }
 
     // 4. Fighters
-    for slot in 0..2 {
-        let f = &state.fighters[slot];
-        let opp_x = state.fighters[1 - slot].pos.x;
+    for (slot, f) in state.fighters.iter().enumerate() {
+        let opp_x = state.fighters[state.target_of(slot)].pos.x;
         let raw = state.buffers[slot].current();
         let holding_back = if opp_x >= f.pos.x {
             raw.left
@@ -235,7 +234,7 @@ pub fn draw_match(
             f,
             holding_back,
             textures,
-            state.p2_ai_enabled && slot == 1,
+            state.is_cpu(slot),
             true,
         );
 
@@ -511,6 +510,26 @@ pub(crate) fn department_palette(dept: Department) -> (Color, Color, Color) {
     }
 }
 
+/// Each player's colour on the HUD, the tags and the character select screen.
+pub(crate) fn player_color(slot: u8) -> Color {
+    match slot {
+        0 => rgb(80, 215, 255),
+        1 => rgb(255, 115, 125),
+        2 => rgb(125, 235, 120),
+        _ => rgb(205, 145, 255),
+    }
+}
+
+pub(crate) fn player_tag(slot: u8, is_cpu: bool) -> &'static str {
+    match slot {
+        _ if is_cpu => "CPU",
+        0 => "P1",
+        1 => "P2",
+        2 => "P3",
+        _ => "P4",
+    }
+}
+
 /// Draws a standalone fighter (sprite or procedural fallback, plus its P1/P2/CPU tag) outside a
 /// match, e.g. on the character select screen.
 pub(crate) fn draw_fighter_preview(
@@ -763,19 +782,9 @@ fn draw_fighter(
         );
     }
 
-    // P1 / P2 / CPU tag above fighter (plus melee bat durability pips if wielding a bar)
-    let tag = if f.slot == 0 {
-        "P1"
-    } else if is_cpu {
-        "CPU"
-    } else {
-        "P2"
-    };
-    let tag_col = if f.slot == 0 {
-        rgb(80, 215, 255)
-    } else {
-        rgb(255, 115, 125)
-    };
+    // P1..P4 / CPU tag above fighter (plus melee bat durability pips if wielding a bar)
+    let tag = player_tag(f.slot, is_cpu);
+    let tag_col = player_color(f.slot);
     let head_top = match sprites {
         Some(fs) => fs.head_top_y(tf, f),
         None => head_center.y - head_r,
@@ -1871,25 +1880,29 @@ fn draw_arcade_hud(
         rgb(210, 220, 240),
     );
 
-    // Player 1 & Player 2 Health Bars
-    let p1_rect = Rect::from_min_size(
-        vec2(stage_rect.left() + pad, top_y),
-        vec2(bar_w, bar_h),
-    );
-    let p2_rect = Rect::from_min_size(
-        vec2(stage_rect.right() - pad - bar_w, top_y),
-        vec2(bar_w, bar_h),
-    );
-
-    draw_health_bar(fonts, p1_rect, &state.fighters[0], true, s, false);
-    draw_health_bar(
-        fonts,
-        p2_rect,
-        &state.fighters[1],
-        false,
-        s,
-        state.p2_ai_enabled,
-    );
+    // Health bars: P1 and P2 either side of the timer, or with more players up to two per side.
+    let players = state.fighters.len();
+    let per_side = players.div_ceil(2);
+    let slot_w = (bar_w - pad * (per_side as f32 - 1.0)) / per_side as f32;
+    for (slot, f) in state.fighters.iter().enumerate() {
+        let on_left = slot < per_side;
+        let x = if on_left {
+            stage_rect.left() + pad + slot as f32 * (slot_w + pad)
+        } else {
+            stage_rect.right() - pad - slot_w - (players - 1 - slot) as f32 * (slot_w + pad)
+        };
+        let rect = Rect::from_min_size(vec2(x, top_y), vec2(slot_w, bar_h));
+        let border = if players > 2 {
+            player_color(f.slot)
+        } else {
+            rgb(230, 235, 245)
+        };
+        draw_health_bar(fonts, rect, f, on_left, s, state.is_cpu(slot), border);
+        if players > 2 && f.status == FighterStatus::Ko {
+            fill_rect(rect, 4.0, rgba(12, 16, 26, 190));
+            fonts.draw("OUT", rect.center(), Align::Center, mono(14.0 * s), border);
+        }
+    }
 
     // Center Round / Match Banner
     match state.phase {
@@ -1904,18 +1917,21 @@ fn draw_arcade_hud(
         }
         RoundPhase::MatchOver { winner_slot } => {
             let winner = &state.fighters[winner_slot as usize];
-            let who = if winner_slot == 0 {
-                "PLAYER 1"
-            } else if state.p2_ai_enabled {
-                "CPU"
+            let who = if state.is_cpu(winner_slot as usize) {
+                "CPU".to_string()
             } else {
-                "PLAYER 2"
+                format!("PLAYER {}", winner_slot + 1)
+            };
+            let toggle_hint = if state.fighters.len() == 2 {
+                "  |  [F2] Toggle CPU/2P"
+            } else {
+                ""
             };
             draw_center_banner(
                 fonts,
                 stage_rect,
                 &format!("{who} ({}) WINS!", winner.department.display_name()),
-                "[R] / Start: Rematch  |  [Esc] / Ⓑ: Character Select  |  [F2] Toggle CPU/2P",
+                &format!("[R] / Start: Rematch  |  [Esc] / Ⓑ: Character Select{toggle_hint}"),
                 s,
             );
         }
@@ -1929,14 +1945,14 @@ fn draw_arcade_hud(
         vec2(stage_rect.w, footer_h),
     );
     fill_rect(footer_rect, 0.0, rgba(10, 14, 22, 205));
-    let mode_txt = if state.p2_ai_enabled {
-        "1P vs CPU"
-    } else {
-        "LOCAL 2P (Arrows + ,./;)"
+    let mode_txt = match state.fighters.len() {
+        2 if state.is_cpu(1) => "[F2] 1P vs CPU".to_string(),
+        2 => "[F2] LOCAL 2P (Arrows + ,./;)".to_string(),
+        n => format!("{n}P FREE-FOR-ALL"),
     };
     let hb_txt = if debug_hitboxes { "ON" } else { "OFF" };
     let legend = format!(
-        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw + aim   ||   [F2] {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset | [Esc] Menu ({FIXED_HZ:.0}Hz)"
+        "P1: A/D Move | W/Space Jump(x2) | S+S Drop | J/K Attack (Swing Bar) | L Special | U/E Rip, hold to charge throw + aim   ||   {mode_txt} | [F3] Hitboxes:{hb_txt} | [F4] Fighter | [R] Reset | [Esc] Menu ({FIXED_HZ:.0}Hz)"
     );
     fonts.draw(
         legend,
@@ -1954,12 +1970,13 @@ fn draw_health_bar(
     align_right_to_center: bool,
     s: f32,
     is_cpu: bool,
+    border: Color,
 ) {
     fill_and_stroke_rect(
         rect,
         4.0,
         rgba(24, 16, 24, 225),
-        Stroke::new(2.0, rgb(230, 235, 245)),
+        Stroke::new(2.0, border),
         Border::Outside,
     );
 
@@ -1992,13 +2009,7 @@ fn draw_health_bar(
 
     // Department label + Round Win stars + Tech Meter mini-bar
     let stars = "★".repeat(f.rounds_won as usize);
-    let role_prefix = if f.slot == 0 {
-        "P1"
-    } else if is_cpu {
-        "CPU"
-    } else {
-        "P2"
-    };
+    let role_prefix = player_tag(f.slot, is_cpu);
     let label = if align_right_to_center {
         format!("{role_prefix}: {}  {stars}", f.department.display_name())
     } else {

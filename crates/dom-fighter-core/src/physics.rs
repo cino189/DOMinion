@@ -144,7 +144,7 @@ pub struct PhysicsStepEvents {
 #[derive(Debug)]
 pub struct DomPhysicsWorld {
     world: World,
-    fighter_bodies: [BodyId; 2],
+    fighter_bodies: Vec<BodyId>,
     static_object_bodies: BTreeMap<u32, BodyId>,
     loose_prop_bodies: BTreeMap<u32, (BodyId, ShapeId, Vec2)>,
     thrown_prop_bodies: BTreeMap<u64, (BodyId, ShapeId)>,
@@ -158,7 +158,7 @@ impl Clone for DomPhysicsWorld {
             create_world_from_snapshot(&snap).expect("deterministic Box2D world snapshot restore");
         Self {
             world,
-            fighter_bodies: self.fighter_bodies,
+            fighter_bodies: self.fighter_bodies.clone(),
             static_object_bodies: self.static_object_bodies.clone(),
             loose_prop_bodies: self.loose_prop_bodies.clone(),
             thrown_prop_bodies: self.thrown_prop_bodies.clone(),
@@ -172,7 +172,7 @@ impl DomPhysicsWorld {
         manifest: &StageManifest,
         floor_y: f32,
         objects: &[RuntimeArenaObject],
-        fighters: &[FighterState; 2],
+        fighters: &[FighterState],
     ) -> Self {
         let mut world_def = default_world_def();
         world_def.gravity = B2Vec2 {
@@ -204,10 +204,10 @@ impl DomPhysicsWorld {
         }
 
         // 3. Kinematic fighter bodies so fighters physically kick shards & push loose DOM props!
-        let fighter_bodies = [
-            Self::create_fighter_body(&mut world, &fighters[0]),
-            Self::create_fighter_body(&mut world, &fighters[1]),
-        ];
+        let fighter_bodies = fighters
+            .iter()
+            .map(|f| Self::create_fighter_body(&mut world, f))
+            .collect();
 
         Self {
             world,
@@ -594,7 +594,7 @@ impl DomPhysicsWorld {
     }
 
     /// Syncs kinematic fighter capsules so dashes, walks, and jumps physically kick debris & props.
-    pub fn sync_fighters(&mut self, fighters: &[FighterState; 2], dt: f32) {
+    pub fn sync_fighters(&mut self, fighters: &[FighterState], dt: f32) {
         for (slot, f) in fighters.iter().enumerate() {
             let bid = self.fighter_bodies[slot];
             if !body_is_valid(&self.world, bid) {
