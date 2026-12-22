@@ -168,6 +168,23 @@ pub fn list_page_targets(cdp_base_url: &str) -> Result<Vec<CdpTargetInfo>> {
         .collect())
 }
 
+/// Asks the browser itself (not just one tab) to shut down cleanly.
+pub fn close_browser(cdp_base_url: &str) -> Result<()> {
+    let base = cdp_base_url.trim_end_matches('/');
+    let version: Value = serde_json::from_str(&http_get_raw(&format!("{base}/json/version"))?)
+        .context("failed to parse CDP /json/version response")?;
+    let ws_url = version
+        .get("webSocketDebuggerUrl")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("CDP /json/version has no webSocketDebuggerUrl"))?;
+    let mut session = CdpSession::connect(ws_url)?;
+    if let MaybeTlsStream::Plain(stream) = session.ws.get_ref() {
+        stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    }
+    session.call("Browser.close", json!({}))?;
+    Ok(())
+}
+
 pub struct CdpSession {
     ws: WebSocket<MaybeTlsStream<TcpStream>>,
     next_id: u64,

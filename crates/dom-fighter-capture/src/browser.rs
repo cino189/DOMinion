@@ -259,6 +259,9 @@ impl ManagedBrowser {
             BrowserExecutable::Flatpak { app_id } => {
                 let mut c = Command::new("flatpak");
                 c.arg("run");
+                // Killing `flatpak run` doesn't stop the browser inside the sandbox by itself. This
+                // does, and also covers us being interrupted before `Drop` can run.
+                c.arg("--die-with-parent");
                 // Only add --filesystem if user passed a custom host path outside ~/.var/app/<app_id>
                 if container_profile_arg == actual_profile_dir {
                     c.arg(format!("--filesystem={}:rw", actual_profile_dir.display()));
@@ -321,6 +324,10 @@ impl ManagedBrowser {
         Ok(managed)
     }
 
+    fn has_exited(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+    }
+
     fn read_stderr_snippet(&self) -> String {
         fs::read_to_string(&self.stderr_log_path)
             .map(|s| s.trim().to_string())
@@ -353,6 +360,14 @@ impl ManagedBrowser {
 
 impl Drop for ManagedBrowser {
     fn drop(&mut self) {
+        // Close cleanly first: the child may only be a wrapper (Flatpak), and a killed browser can
+        // lose cookies it hasn't written to the login profile yet.
+        if !self.has_exited() && crate::cdp::close_browser(&self.cdp_base_url).is_ok() {
+            let start = Instant::now();
+            while !self.has_exited() && start.elapsed() < Duration::from_secs(5) {
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
         remove_with_retry(|| fs::remove_file(&self.stderr_log_path));
