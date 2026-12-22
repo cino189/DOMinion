@@ -892,74 +892,441 @@ fn draw_fighter(
 
     // Worms-style throw power meter while the grab button is held
     if let Some(power) = f.throw_charge_ratio() {
-        let bar_w = 64.0 * s;
-        let bar_h = 8.0 * s;
-        let bar = Rect::from_center_size(
-            Pos2::new(head_center.x, tag_y - 32.0 * s),
-            Vec2::new(bar_w, bar_h),
+        draw_throw_indicator(
+            painter,
+            f,
+            power,
+            Pos2::new(head_center.x, tag_y - 30.0 * s),
+            torso_rect.center(),
+            s,
         );
-        painter.rect(
-            bar,
-            CornerRadius::same(2),
-            Color32::from_rgba_unmultiplied(16, 18, 28, 220),
-            Stroke::new(1.2, Color32::WHITE),
-            StrokeKind::Outside,
-        );
-        // Green -> yellow -> red as the throw gets stronger; magenta flash in the perfect zone.
-        let perfect = is_perfect_throw_power(power);
-        let r = (power * 2.0).min(1.0);
-        let g = (2.0 - power * 2.0).min(1.0);
-        let fill_col = if perfect {
-            if (f.anim_tick / 3).is_multiple_of(2) {
-                Color32::from_rgb(255, 90, 220)
-            } else {
-                Color32::WHITE
-            }
-        } else {
-            Color32::from_rgb((70.0 + 185.0 * r) as u8, (70.0 + 170.0 * g) as u8, 60)
-        };
-        painter.rect_filled(
-            Rect::from_min_size(bar.min, Vec2::new(bar_w * power, bar_h)),
-            CornerRadius::same(2),
-            fill_col,
-        );
-        // The perfect zone: a thin slot at the right end of the meter.
-        let zone_x = bar.min.x + bar_w * PERFECT_THROW_POWER;
-        let zone = Rect::from_min_max(Pos2::new(zone_x, bar.min.y), bar.max);
-        painter.rect_stroke(
-            zone.expand(1.5 * s),
-            CornerRadius::same(1),
-            Stroke::new(1.4 * s, Color32::from_rgb(255, 90, 220)),
-            StrokeKind::Outside,
-        );
-        if perfect {
-            painter.rect_stroke(
-                bar.expand(3.0 * s),
-                CornerRadius::same(3),
-                Stroke::new(1.6 * s, Color32::from_rgb(255, 90, 220)),
-                StrokeKind::Outside,
+    }
+}
+
+/// Dark charcoal-plum ink outline matching the character sprite atlases.
+const SPRITE_INK: Color32 = Color32::from_rgb(22, 18, 30);
+
+/// Returns a 3-tone cel-shaded `(highlight, mid, shadow)` arcade ramp for throw charge `power`.
+fn throw_power_palette(power: f32, perfect: bool, tick: u32) -> (Color32, Color32, Color32) {
+    if perfect {
+        if (tick / 3).is_multiple_of(2) {
+            return (
+                Color32::from_rgb(255, 255, 255),
+                Color32::from_rgb(255, 224, 92),
+                Color32::from_rgb(212, 118, 22),
             );
         }
-        // Aim arrow from the chest along the throw direction; it grows with the charge.
-        if let Some(aim) = f.throw_aim() {
-            let aim = Vec2::new(aim.x, aim.y);
-            let normal = Vec2::new(-aim.y, aim.x);
-            let origin = torso_rect.center() + aim * (24.0 * s);
-            let len = (46.0 + 40.0 * power) * s;
-            let tip = origin + aim * len;
-            let head_base = tip - aim * (13.0 * s);
-            let outline = Stroke::new(5.0 * s, Color32::from_rgba_unmultiplied(10, 12, 20, 200));
-            painter.line_segment([origin, head_base], outline);
-            painter.line_segment([origin, head_base], Stroke::new(2.6 * s, fill_col));
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    tip,
-                    head_base + normal * (7.5 * s),
-                    head_base - normal * (7.5 * s),
-                ],
-                fill_col,
-                Stroke::new(1.2 * s, Color32::from_rgba_unmultiplied(10, 12, 20, 200)),
-            ));
+        return (
+            Color32::from_rgb(255, 248, 196),
+            Color32::from_rgb(255, 152, 42),
+            Color32::from_rgb(176, 62, 18),
+        );
+    }
+    let lerp = |a: Color32, b: Color32, t: f32| -> Color32 {
+        let t = t.clamp(0.0, 1.0);
+        Color32::from_rgb(
+            (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8,
+            (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8,
+            (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8,
+        )
+    };
+    if power < 0.5 {
+        let t = power * 2.0;
+        (
+            lerp(Color32::from_rgb(148, 255, 172), Color32::from_rgb(255, 244, 146), t),
+            lerp(Color32::from_rgb(56, 214, 112), Color32::from_rgb(245, 194, 48), t),
+            lerp(Color32::from_rgb(26, 122, 66), Color32::from_rgb(168, 108, 18), t),
+        )
+    } else {
+        let t = (power - 0.5) * 2.0;
+        (
+            lerp(Color32::from_rgb(255, 244, 146), Color32::from_rgb(255, 178, 104), t),
+            lerp(Color32::from_rgb(245, 194, 48), Color32::from_rgb(238, 86, 48), t),
+            lerp(Color32::from_rgb(168, 108, 18), Color32::from_rgb(148, 34, 28), t),
+        )
+    }
+}
+
+/// Draws a chunky stepped pixel-art box with dark sprite ink border, metallic bevel, and fill.
+fn draw_pixel_box(
+    painter: &Painter,
+    rect: Rect,
+    px: f32,
+    fill: Color32,
+    bevel_hi: Color32,
+    bevel_lo: Color32,
+    outline: Color32,
+) {
+    let outer = rect.expand(px);
+    // Stepped octagonal pixel silhouette (notched corners)
+    let stepped = |r: Rect, n: f32| -> Vec<Pos2> {
+        let n = n.min(r.width() * 0.4).min(r.height() * 0.4);
+        vec![
+            Pos2::new(r.left() + n, r.top()),
+            Pos2::new(r.right() - n, r.top()),
+            Pos2::new(r.right(), r.top() + n),
+            Pos2::new(r.right(), r.bottom() - n),
+            Pos2::new(r.right() - n, r.bottom()),
+            Pos2::new(r.left() + n, r.bottom()),
+            Pos2::new(r.left(), r.bottom() - n),
+            Pos2::new(r.left(), r.top() + n),
+        ]
+    };
+
+    // Ink drop shadow offset down-right by 1 pixel unit
+    painter.add(egui::Shape::convex_polygon(
+        stepped(outer.translate(Vec2::splat(px * 0.9)), px),
+        Color32::from_rgba_unmultiplied(18, 14, 26, 130),
+        Stroke::NONE,
+    ));
+    // Solid dark ink casing
+    painter.add(egui::Shape::convex_polygon(
+        stepped(outer, px),
+        outline,
+        Stroke::NONE,
+    ));
+    // Metallic bevel base (shadow tone) then bright top/left bevel strips
+    painter.rect_filled(rect, CornerRadius::ZERO, bevel_lo);
+    let hi_h = (rect.height() * 0.45).max(px);
+    painter.rect_filled(
+        Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.min.y + hi_h)),
+        CornerRadius::ZERO,
+        bevel_hi,
+    );
+    // Inner recessed cavity
+    let cavity = rect.shrink(px * 0.75);
+    painter.rect_filled(cavity, CornerRadius::ZERO, fill);
+}
+
+/// Draws a crisp 4-point pixel sparkle star with a dark ink backing.
+fn draw_pixel_sparkle(painter: &Painter, center: Pos2, r: f32, px: f32, col: Color32) {
+    let ink_arm = r + px * 0.85;
+    let arm_t = (px * 1.15).max(1.5);
+    let ink_t = arm_t + px * 1.2;
+    painter.rect_filled(
+        Rect::from_center_size(center, Vec2::new(ink_arm * 2.0, ink_t)),
+        CornerRadius::ZERO,
+        SPRITE_INK,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(center, Vec2::new(ink_t, ink_arm * 2.0)),
+        CornerRadius::ZERO,
+        SPRITE_INK,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(center, Vec2::new(r * 2.0, arm_t)),
+        CornerRadius::ZERO,
+        col,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(center, Vec2::new(arm_t, r * 2.0)),
+        CornerRadius::ZERO,
+        col,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(center, Vec2::splat(arm_t * 1.05)),
+        CornerRadius::ZERO,
+        Color32::WHITE,
+    );
+}
+
+/// Arcade pixel-art throw strength gauge, integrated max-power overdrive cap, and aim arrow,
+/// styled to match the inked, cel-shaded character sprites.
+fn draw_throw_indicator(
+    painter: &Painter,
+    f: &FighterState,
+    power: f32,
+    bar_center: Pos2,
+    chest_center: Pos2,
+    s: f32,
+) {
+    let px = (1.6 * s).max(1.1);
+    let perfect = is_perfect_throw_power(power);
+    let (hi_col, mid_col, lo_col) = throw_power_palette(power, perfect, f.anim_tick);
+
+    // 1. Chunky segmented arcade power gauge
+    let bar_w = 76.0 * s;
+    let bar_h = 11.0 * s;
+    let bar = Rect::from_center_size(bar_center, Vec2::new(bar_w, bar_h));
+    let (bevel_hi, bevel_lo, frame_ink) = if perfect {
+        (
+            Color32::from_rgb(255, 224, 96),
+            Color32::from_rgb(196, 98, 22),
+            SPRITE_INK,
+        )
+    } else {
+        (
+            Color32::from_rgb(112, 118, 144),
+            Color32::from_rgb(48, 50, 68),
+            SPRITE_INK,
+        )
+    };
+    draw_pixel_box(
+        painter,
+        bar,
+        px,
+        Color32::from_rgb(24, 20, 34),
+        bevel_hi,
+        bevel_lo,
+        frame_ink,
+    );
+
+    let inner = bar.shrink(px * 0.75);
+    let fill_w = inner.width() * power.clamp(0.0, 1.0);
+    let fill_right = inner.left() + fill_w;
+
+    // 2. Max power zone recessed slot tint (right end of the meter, matching PERFECT_THROW_POWER)
+    let zone_x = inner.left() + inner.width() * PERFECT_THROW_POWER;
+    let zone_slot = Rect::from_min_max(Pos2::new(zone_x, inner.top()), inner.max);
+    painter.rect_filled(zone_slot, CornerRadius::ZERO, Color32::from_rgb(76, 40, 20));
+
+    // Draw discrete cel-shaded energy segments up to the current power level.
+    const SEGMENTS: usize = 12;
+    let seg_gap = (px * 0.75).max(0.8);
+    let seg_step = inner.width() / SEGMENTS as f32;
+    for i in 0..SEGMENTS {
+        let sx0 = inner.left() + i as f32 * seg_step;
+        let sx1 = (sx0 + seg_step - seg_gap).min(fill_right);
+        if sx1 <= sx0 {
+            continue;
+        }
+        let seg_t = ((i as f32 + 0.5) / SEGMENTS as f32).clamp(0.0, 1.0);
+        let (s_hi, s_mid, s_lo) = throw_power_palette(seg_t, perfect, f.anim_tick);
+        let sr = Rect::from_min_max(Pos2::new(sx0, inner.top()), Pos2::new(sx1, inner.bottom()));
+        let band_hi = (sr.height() * 0.30).max(1.0);
+        let band_lo = (sr.height() * 0.24).max(1.0);
+        painter.rect_filled(sr, CornerRadius::ZERO, s_mid);
+        painter.rect_filled(
+            Rect::from_min_max(sr.min, Pos2::new(sr.max.x, sr.top() + band_hi)),
+            CornerRadius::ZERO,
+            s_hi,
+        );
+        painter.rect_filled(
+            Rect::from_min_max(Pos2::new(sr.left(), sr.bottom() - band_lo), sr.max),
+            CornerRadius::ZERO,
+            s_lo,
+        );
+    }
+
+    // Crisp specular cap on the moving charge edge so the oscillating bar reads clearly.
+    if fill_w > px && !perfect {
+        let edge_x = (fill_right - px * 0.7).max(inner.left());
+        painter.rect_filled(
+            Rect::from_min_max(
+                Pos2::new(edge_x, inner.top()),
+                Pos2::new(fill_right, inner.bottom()),
+            ),
+            CornerRadius::ZERO,
+            Color32::from_rgba_unmultiplied(255, 255, 240, 210),
+        );
+    }
+
+    // 3. Flared golden-amber overdrive bracket capping the max power zone
+    let cap_hi = if perfect {
+        Color32::from_rgb(255, 248, 196)
+    } else {
+        Color32::from_rgb(255, 206, 62)
+    };
+    let cap_lo = if perfect {
+        Color32::from_rgb(255, 148, 36)
+    } else {
+        Color32::from_rgb(208, 102, 20)
+    };
+    let cap_rect = Rect::from_min_max(
+        Pos2::new(zone_x - px * 0.5, bar.top() - px * 1.4),
+        Pos2::new(bar.right() + px * 0.5, bar.bottom() + px * 1.4),
+    );
+    // Dark ink frame behind the bracket top/bottom/right
+    let bracket_t = px * 1.25;
+    let draw_bracket_bar = |r: Rect, top_col: Color32, bot_col: Color32| {
+        painter.rect_filled(r.expand(px * 0.75), CornerRadius::ZERO, SPRITE_INK);
+        painter.rect_filled(r, CornerRadius::ZERO, bot_col);
+        painter.rect_filled(
+            Rect::from_min_max(r.min, Pos2::new(r.max.x, r.top() + r.height() * 0.55)),
+            CornerRadius::ZERO,
+            top_col,
+        );
+    };
+    // Top cap, bottom cap, right vertical bar
+    draw_bracket_bar(
+        Rect::from_min_max(cap_rect.min, Pos2::new(cap_rect.right(), cap_rect.top() + bracket_t)),
+        cap_hi,
+        cap_lo,
+    );
+    draw_bracket_bar(
+        Rect::from_min_max(
+            Pos2::new(cap_rect.left(), cap_rect.bottom() - bracket_t),
+            cap_rect.max,
+        ),
+        cap_hi,
+        cap_lo,
+    );
+    draw_bracket_bar(
+        Rect::from_min_max(
+            Pos2::new(cap_rect.right() - bracket_t * 0.9, cap_rect.top()),
+            cap_rect.max,
+        ),
+        cap_hi,
+        cap_lo,
+    );
+
+    // Threshold divider tick + tiny golden notch pointer above the sweet spot
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(zone_x - px * 0.45, inner.top()),
+            Pos2::new(zone_x + px * 0.45, inner.bottom()),
+        ),
+        CornerRadius::ZERO,
+        if perfect { Color32::WHITE } else { cap_hi },
+    );
+    let ptr_tip = Pos2::new(zone_x, cap_rect.top() - px * 0.5);
+    let ptr = vec![
+        ptr_tip,
+        ptr_tip + Vec2::new(-px * 2.1, -px * 2.6),
+        ptr_tip + Vec2::new(px * 2.1, -px * 2.6),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        ptr,
+        cap_hi,
+        Stroke::new(px * 0.85, SPRITE_INK),
+    ));
+
+    // Pulsing pixel sparkle bursts when locked into the max power zone
+    if perfect {
+        let pulse = 0.85 + 0.35 * ((f.anim_tick as f32) * 0.55).sin().abs();
+        draw_pixel_sparkle(
+            painter,
+            Pos2::new(cap_rect.right() + px * 1.4, cap_rect.top() - px * 0.6),
+            4.8 * s * pulse,
+            px,
+            cap_hi,
+        );
+        draw_pixel_sparkle(
+            painter,
+            Pos2::new(bar.left() - px * 1.6, bar.bottom() + px * 0.2),
+            2.9 * s * pulse,
+            px * 0.85,
+            hi_col,
+        );
+    }
+
+    // 4. Chunky ink-outlined arcade direction arrow
+    if let Some(aim) = f.throw_aim() {
+        let aim = Vec2::new(aim.x, aim.y);
+        let normal = Vec2::new(-aim.y, aim.x);
+        // Ensure "highlight" side is always the visual upper edge of the arrow.
+        let hi_n = if normal.y < 0.0 { normal } else { -normal };
+        let lo_n = -hi_n;
+
+        let origin = chest_center + aim * (26.0 * s);
+        let len = (48.0 + 44.0 * power) * s;
+        let tip = origin + aim * len;
+        let head_len = (20.0 + 4.0 * power) * s;
+        let head_base = tip - aim * head_len;
+        let notch_base = tip - aim * (head_len * 0.78);
+        let head_hw = (11.5 + 2.5 * power) * s;
+        let tail_hw = 2.8 * s;
+        let neck_hw = (4.6 + 1.0 * power) * s;
+
+        // Split shaft and swept-back arrowhead into convex polygons so egui triangulates cleanly.
+        let shaft_pts = vec![
+            origin + hi_n * tail_hw,
+            notch_base + hi_n * neck_hw,
+            notch_base + lo_n * neck_hw,
+            origin + lo_n * tail_hw,
+        ];
+        let head_upper = vec![notch_base, head_base + hi_n * head_hw, tip];
+        let head_lower = vec![notch_base, tip, head_base + lo_n * head_hw];
+        let shaft_upper = vec![
+            origin,
+            origin + hi_n * tail_hw,
+            notch_base + hi_n * neck_hw,
+            notch_base,
+        ];
+        let shaft_lower = vec![
+            origin,
+            notch_base,
+            notch_base + lo_n * neck_hw,
+            origin + lo_n * tail_hw,
+        ];
+        let head_left_wing = vec![notch_base, head_base + hi_n * head_hw, tip];
+        let head_right_wing = vec![notch_base, tip, head_base + lo_n * head_hw];
+
+        // Subtle ink drop shadow
+        let shadow_off = Vec2::splat(px * 1.1);
+        let shadow_col = Color32::from_rgba_unmultiplied(18, 14, 26, 95);
+        painter.add(egui::Shape::convex_polygon(
+            shaft_pts.iter().map(|p| *p + shadow_off).collect(),
+            shadow_col,
+            Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            head_left_wing.iter().map(|p| *p + shadow_off).collect(),
+            shadow_col,
+            Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            head_right_wing.iter().map(|p| *p + shadow_off).collect(),
+            shadow_col,
+            Stroke::NONE,
+        ));
+
+        // Thick sprite-ink outer contour (drawn behind both convex pieces so it merges seamlessly)
+        let ink_stroke = Stroke::new((3.4 * s).max(2.0), SPRITE_INK);
+        painter.add(egui::Shape::convex_polygon(shaft_pts, SPRITE_INK, ink_stroke));
+        painter.add(egui::Shape::convex_polygon(head_left_wing, SPRITE_INK, ink_stroke));
+        painter.add(egui::Shape::convex_polygon(head_right_wing, SPRITE_INK, ink_stroke));
+
+        // Two-tone cel-shaded halves: bright upper bevel, mid lower body
+        painter.add(egui::Shape::convex_polygon(shaft_upper, hi_col, Stroke::NONE));
+        painter.add(egui::Shape::convex_polygon(shaft_lower, mid_col, Stroke::NONE));
+        painter.add(egui::Shape::convex_polygon(head_upper, hi_col, Stroke::NONE));
+        painter.add(egui::Shape::convex_polygon(head_lower, mid_col, Stroke::NONE));
+
+        // Subtle dark lower-edge crease for crisp arcade depth
+        painter.line_segment(
+            [origin + lo_n * (tail_hw * 0.72), notch_base + lo_n * (neck_hw * 0.72)],
+            Stroke::new((1.5 * s).max(1.0), lo_col),
+        );
+
+        // Animated chevron ticks pulsing forward along the shaft
+        let shaft_len = (notch_base - origin).length();
+        if shaft_len > 16.0 * s {
+            let phase = (f.anim_tick as f32 * 0.14).fract();
+            let tick_count = 3;
+            for i in 0..tick_count {
+                let t = ((i as f32 + phase) / tick_count as f32).clamp(0.08, 0.90);
+                let c = origin + aim * (shaft_len * t);
+                let hw = tail_hw + (neck_hw - tail_hw) * t - 0.6 * s;
+                let back = aim * (3.0 * s);
+                let tick_col = if perfect {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgba_unmultiplied(255, 255, 240, 175)
+                };
+                painter.line_segment(
+                    [c - back + hi_n * hw, c],
+                    Stroke::new((1.6 * s).max(1.0), tick_col),
+                );
+                painter.line_segment(
+                    [c, c - back + lo_n * hw],
+                    Stroke::new((1.6 * s).max(1.0), tick_col),
+                );
+            }
+        }
+
+        // Extra fiery white-gold core & flanking sparks at max power
+        if perfect {
+            painter.line_segment(
+                [origin + aim * (4.0 * s), tip - aim * (4.0 * s)],
+                Stroke::new((2.0 * s).max(1.2), Color32::WHITE),
+            );
+            for side in [hi_n, lo_n] {
+                let p0 = head_base + side * (head_hw + 3.0 * s);
+                let p1 = p0 + side * (5.5 * s) - aim * (4.0 * s);
+                painter.line_segment([p0, p1], Stroke::new((3.4 * s).max(2.0), SPRITE_INK));
+                painter.line_segment([p0, p1], Stroke::new((1.8 * s).max(1.1), hi_col));
+            }
         }
     }
 }
