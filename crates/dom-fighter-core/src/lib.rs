@@ -2080,18 +2080,30 @@ mod tests {
     }
 
     #[test]
-    fn free_for_all_timeout_goes_to_the_healthiest_and_a_tie_is_a_draw() {
-        for (hp, winner) in [([0.5, 0.9, 0.7], Some(1)), ([0.9, 0.2, 0.9], None)] {
-            let mut state = free_for_all(&[Department::Sales; 3]);
-            for (f, pct) in state.fighters.iter_mut().zip(hp) {
-                f.hp = f.max_hp * pct;
-            }
-            state.timer_frames = 1;
+    fn rounds_have_no_time_limit() {
+        let mut state = free_for_all(&[Department::Sales; 3]);
+        state.fighters[0].hp *= 0.5;
+        for _ in 0..120 * 60 {
             state.tick_players(&[]);
-            assert!(
-                matches!(state.phase, RoundPhase::RoundOver { winner_slot, .. } if winner_slot == winner)
-            );
         }
+        assert_eq!(state.phase, RoundPhase::Fighting);
+    }
+
+    #[test]
+    fn last_fighters_going_down_together_is_a_draw() {
+        let mut state = free_for_all(&[Department::Sales; 3]);
+        for f in &mut state.fighters {
+            f.hp = 0.0;
+        }
+        state.tick_players(&[]);
+        assert!(matches!(
+            state.phase,
+            RoundPhase::RoundOver {
+                winner_slot: None,
+                ..
+            }
+        ));
+        assert!(state.fighters.iter().all(|f| f.rounds_won == 0));
     }
 
     #[test]

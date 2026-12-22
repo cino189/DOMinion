@@ -1877,38 +1877,31 @@ fn draw_arcade_hud(
     let s = scale.clamp(0.65, 1.5);
     let pad = 18.0 * s;
     let top_y = stage_rect.top() + 14.0 * s;
-    let timer_w = 72.0 * s;
-    let bar_w = ((stage_rect.w - timer_w - pad * 3.0) * 0.5).max(120.0);
+    let round_w = 72.0 * s;
+    let bar_w = ((stage_rect.w - round_w - pad * 3.0) * 0.5).max(120.0);
     let bar_h = 22.0 * s;
 
-    // Center Arcade Timer Box
-    let timer_rect = Rect::from_center_size(
+    // Center round counter box
+    let round_rect = Rect::from_center_size(
         vec2(stage_rect.center().x, top_y + bar_h * 0.65),
-        vec2(timer_w, bar_h * 1.45),
+        vec2(round_w, bar_h * 1.45),
     );
     fill_and_stroke_rect(
-        timer_rect,
+        round_rect,
         6.0,
         rgba(14, 18, 28, 230),
         Stroke::new(2.0, rgb(245, 200, 75)),
         Border::Inside,
     );
     fonts.draw(
-        format!("{:02}", state.remaining_seconds()),
-        timer_rect.center(),
+        format!("ROUND {}", state.round_number),
+        round_rect.center(),
         Align::Center,
-        mono(22.0 * s),
+        mono(13.0 * s),
         rgb(255, 225, 95),
     );
-    fonts.draw(
-        format!("ROUND {}", state.round_number),
-        vec2(timer_rect.center().x, timer_rect.bottom() + 4.0 * s),
-        Align::CenterTop,
-        mono(11.0 * s),
-        rgb(210, 220, 240),
-    );
 
-    // Health bars: P1 and P2 either side of the timer, or with more players up to two per side.
+    // Health bars: P1 and P2 either side of the round counter, or with more players up to two per side.
     let players = state.fighters.len();
     let per_side = players.div_ceil(2);
     let slot_w = (bar_w - pad * (per_side as f32 - 1.0)) / per_side as f32;

@@ -50,7 +50,6 @@ pub const FIXED_HZ: f32 = 60.0;
 pub const FIXED_DT: f32 = 1.0 / FIXED_HZ;
 pub const GRAVITY: f32 = 1720.0;
 pub const ROUNDS_TO_WIN: u8 = 2;
-pub const ROUND_TIME_SECONDS: u32 = 99;
 pub const MAX_DOM_FRAGMENTS: usize = 96;
 /// Most fighters that can share the arena.
 pub const MAX_PLAYERS: usize = 4;
@@ -332,7 +331,6 @@ pub struct MatchState {
     next_physics_uid: u64,
     pub round_number: u8,
     pub phase: RoundPhase,
-    pub timer_frames: u32,
     pub hitstop_frames: u16,
     pub screen_shake: f32,
     pub tick_count: u64,
@@ -396,7 +394,6 @@ impl MatchState {
             next_physics_uid: 1,
             round_number: 1,
             phase: RoundPhase::Intro { frames_left: 55 },
-            timer_frames: ROUND_TIME_SECONDS * 60,
             hitstop_frames: 0,
             screen_shake: 0.0,
             tick_count: 0,
@@ -409,10 +406,6 @@ impl MatchState {
             self.manifest.viewport_height * 0.45,
             self.manifest.viewport_height - 16.0,
         )
-    }
-
-    pub fn remaining_seconds(&self) -> u32 {
-        self.timer_frames.div_ceil(60)
     }
 
     /// Restarts as a two-fighter match.
@@ -518,7 +511,6 @@ impl MatchState {
         self.particles.clear();
         self.callouts.clear();
         self.physics = DomPhysicsWorld::new(&self.manifest, floor_y, &self.objects, &self.fighters);
-        self.timer_frames = ROUND_TIME_SECONDS * 60;
         self.hitstop_frames = 0;
         self.screen_shake = 0.0;
         self.phase = RoundPhase::Intro { frames_left: 55 };
@@ -628,11 +620,6 @@ impl MatchState {
             RoundPhase::Fighting => {}
         }
 
-        // Countdown timer
-        if self.timer_frames > 0 {
-            self.timer_frames -= 1;
-        }
-
         // Auto-face opponent when neutral on the ground
         self.update_auto_facing();
 
@@ -654,7 +641,7 @@ impl MatchState {
         let phys_events = self.step_box2d_world(true);
         self.step_projectiles(&phys_events);
 
-        // Check KO or Timeout
+        // Check for KOs
         self.check_round_end();
     }
 
@@ -3383,7 +3370,6 @@ impl MatchState {
     }
 
     fn check_round_end(&mut self) {
-        let timeout = self.timer_frames == 0;
         let mut newly_out = Vec::new();
         for (slot, f) in self.fighters.iter_mut().enumerate() {
             if f.hp <= 0.0 && f.status != FighterStatus::Ko {
@@ -3398,37 +3384,26 @@ impl MatchState {
             .filter(|&s| self.is_alive(s))
             .collect();
 
-        if alive.len() > 1 && !timeout {
+        if alive.len() > 1 {
             for slot in newly_out {
                 self.eliminate_fighter(slot);
             }
             return;
         }
 
-        // Last one standing, or the healthiest at time over; a tie is a draw.
-        let pct = |s: usize| self.fighters[s].hp / self.fighters[s].max_hp;
-        let winner_slot = alive
-            .iter()
-            .copied()
-            .max_by(|&a, &b| pct(a).total_cmp(&pct(b)))
-            .filter(|&best| {
-                alive
-                    .iter()
-                    .all(|&o| o == best || pct(best) - pct(o) >= 1e-4)
-            })
-            .map(|s| s as u8);
+        // Last one standing; if the last fighters went down together it's a draw.
+        let winner_slot = alive.first().map(|&s| s as u8);
 
         if let Some(w) = winner_slot {
             self.fighters[w as usize].rounds_won += 1;
         }
 
-        let banner = if timeout { "TIME OVER!" } else { "K.O.!" };
         self.spawn_callout(
             Vec2::new(
                 self.manifest.viewport_width * 0.5,
                 self.manifest.viewport_height * 0.34,
             ),
-            banner,
+            "K.O.!",
             [255, 85, 85, 255],
         );
 

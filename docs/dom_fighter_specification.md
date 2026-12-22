@@ -124,7 +124,7 @@ Keep sprite and animation complexity minimal: **5–6 key poses per character** 
 
 ### Milestone 3: Native Runner & Combat Loop (`dom-fighter-native`)
 * Implement `play <stage_bundle>` using a lightweight 2D Rust renderer (`macroquad` or `wgpu`).
-* Render background, cropped UI props, placeholder fighter sprites, debug hitboxes, and arcade HUD (health bars, timer, department names).
+* Render background, cropped UI props, placeholder fighter sprites, debug hitboxes, and arcade HUD (health bars, round counter, department names).
 * Add 6-frame input buffer, combat state machine (startup/active/recovery, hitstun, blockstun, hitstop), screen shake, and rule-based AI opponent (plus local 2P keyboard split).
 
 ### Milestone 4: Prop Physics, Polish & Optional Live DOM Adapter

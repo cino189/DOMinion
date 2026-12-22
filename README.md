@@ -82,7 +82,7 @@ Each special goes on cooldown after use; the gauge under each health bar shows w
 | **Marketing** | **Limited Time Offer:** three big see-through pop-up ads cover the opponent's side of the arena for 3 s, one of them stuck over the opponent and following them around. The opponent can clear them early: a light hit cracks a pop-up and a second one breaks it, a heavy hit breaks it at once, and a hit on its **[X]** corner closes it in one go. Broken pop-ups shatter into debris the opponent can pick up and throw. Marketing's own attacks pass through its ads. | 8 s |
 
 ### 3 and 4 Players
-With more than two players the match is a free-for-all. Everyone can hit everyone, and the last one standing wins the round (at time over, the healthiest does). First to 2 rounds wins the match.
+With more than two players the match is a free-for-all. Everyone can hit everyone, and the last one standing wins the round. Rounds have no time limit. First to 2 rounds wins the match.
 
 - **Facing:** you face the nearest opponent. With opponents on both sides, hold a direction to turn to that side.
 - **Attacks:** a swing hits everyone it reaches. Corporate's grab takes only the nearest.

@@ -109,7 +109,6 @@ pub enum Border {
 pub enum Align {
     LeftTop,
     LeftCenter,
-    CenterTop,
     Center,
     CenterBottom,
     RightTop,
@@ -123,7 +122,6 @@ impl Align {
         match self {
             Align::LeftTop => vec2(0.0, 0.0),
             Align::LeftCenter => vec2(0.0, 0.5),
-            Align::CenterTop => vec2(0.5, 0.0),
             Align::Center => vec2(0.5, 0.5),
             Align::CenterBottom => vec2(0.5, 1.0),
             Align::RightTop => vec2(1.0, 0.0),
