@@ -163,6 +163,88 @@ pub struct OnSmashRule {
     pub stun_ms: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObjectEffectKind {
+    /// Area-of-effect blast: damages and launches nearby fighters and dislodges nearby props.
+    Explode,
+    /// Freezes hit fighter(s) solid in ice until timeout or next hit.
+    Freeze,
+    /// Sets hit fighter(s) on fire (periodic burn damage-over-time).
+    Fire,
+    /// Inverts gravity on hit fighter(s) so they float upward.
+    InvertGravity,
+    /// Slows walk, dash, and jump speed on hit fighter(s).
+    Slow,
+    /// Poisons hit fighter(s) (periodic toxin damage-over-time).
+    Poison,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectEffect {
+    pub kind: ObjectEffectKind,
+    /// Duration in seconds for status effects (`freeze`, `fire`, `invert_gravity`, `slow`, `poison`).
+    #[serde(default, alias = "duration_secs")]
+    pub duration_secs: Option<f32>,
+    /// Blast/splash radius in pixels (primarily for `explode`; optional AoE for others when smashed).
+    #[serde(default)]
+    pub radius: Option<f32>,
+    /// Damage for `explode` blasts, or damage-per-second for `fire`/`poison`.
+    #[serde(default)]
+    pub damage: Option<f32>,
+    /// Trigger when a destructible object is smashed by melee attacks (default: true).
+    #[serde(default = "default_true", alias = "on_smash")]
+    pub on_smash: bool,
+    /// Trigger when thrown as a projectile (default: true).
+    #[serde(default = "default_true", alias = "on_throw")]
+    pub on_throw: bool,
+    /// Trigger when swung as a melee bar/spear (default: true).
+    #[serde(default = "default_true", alias = "on_melee_hit")]
+    pub on_melee_hit: bool,
+}
+
+impl ObjectEffect {
+    pub fn effective_duration_secs(&self) -> f32 {
+        self.duration_secs
+            .unwrap_or(match self.kind {
+                ObjectEffectKind::Explode => 0.0,
+                ObjectEffectKind::Freeze => 2.2,
+                ObjectEffectKind::Fire => 4.0,
+                ObjectEffectKind::InvertGravity => 3.0,
+                ObjectEffectKind::Slow => 4.0,
+                ObjectEffectKind::Poison => 5.0,
+            })
+            .clamp(0.0, 15.0)
+    }
+
+    pub fn effective_duration_frames(&self) -> u16 {
+        (self.effective_duration_secs() * 60.0)
+            .round()
+            .clamp(0.0, 900.0) as u16
+    }
+
+    pub fn effective_radius(&self) -> f32 {
+        self.radius
+            .unwrap_or(match self.kind {
+                ObjectEffectKind::Explode => 145.0,
+                _ => 115.0,
+            })
+            .clamp(24.0, 420.0)
+    }
+
+    pub fn effective_damage(&self) -> f32 {
+        self.damage
+            .unwrap_or(match self.kind {
+                ObjectEffectKind::Explode => 50.0,
+                ObjectEffectKind::Fire => 16.0,
+                ObjectEffectKind::Poison => 12.0,
+                _ => 0.0,
+            })
+            .max(0.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InteractionRules {
@@ -176,6 +258,8 @@ pub struct InteractionRules {
     pub on_throw: Option<OnThrowRule>,
     #[serde(default, alias = "on_smash")]
     pub on_smash: Option<OnSmashRule>,
+    #[serde(default)]
+    pub effect: Option<ObjectEffect>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

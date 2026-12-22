@@ -10,6 +10,79 @@
   },
   "mappings": [
     {
+      "id": "office-copier",
+      "selector": "table.copier",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "meleeOnly": true,
+        "dropContentsOnBreak": true,
+        "hp": 110,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 8, "hpDamage": 35 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 240 },
+        "effect": {
+          "kind": "explode",
+          "radius": 155,
+          "damage": 48
+        }
+      }
+    },
+    {
+      "id": "office-coffee-cart",
+      "selector": "table.coffee-cart",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "meleeOnly": true,
+        "dropContentsOnBreak": true,
+        "hp": 100,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 8, "hpDamage": 35 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 240 },
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 3.5,
+          "radius": 120,
+          "damage": 18
+        }
+      }
+    },
+    {
+      "id": "office-cabinet",
+      "selector": "table.cabinet",
+      "role": "hazard_prop",
+      "physics": {
+        "solid": true,
+        "oneWayTop": true,
+        "destructible": true,
+        "meleeOnly": true,
+        "dropContentsOnBreak": true,
+        "hp": 115,
+        "shatterOnBreak": true
+      },
+      "interactions": {
+        "onLand": { "dust": true },
+        "onHeavyHit": { "screenShake": 8, "hpDamage": 35 },
+        "onSmash": { "spawnFragments": 10, "stunMs": 240 },
+        "effect": {
+          "kind": "slow",
+          "durationSecs": 3.5,
+          "radius": 120
+        }
+      }
+    },
+    {
       "id": "office-tables",
       "selector": "table.office-container",
       "role": "hazard_prop",
@@ -26,6 +99,58 @@
         "onLand": { "dust": true },
         "onHeavyHit": { "screenShake": 8, "hpDamage": 35 },
         "onSmash": { "spawnFragments": 10, "stunMs": 240 }
+      }
+    },
+    {
+      "id": "office-bar-plunger",
+      "selector": ".office-spear[aria-label='Plunger']",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 1.1
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "pull_bar",
+          "characterAffinity": ["engineering", "sales", "finance"]
+        },
+        "onThrow": {
+          "damage": 22,
+          "knockback": 420,
+          "spin": true
+        },
+        "effect": {
+          "kind": "poison",
+          "durationSecs": 4.5,
+          "damage": 12
+        }
+      }
+    },
+    {
+      "id": "office-bar-lamp",
+      "selector": ".office-spear[aria-label='Floor Lamp']",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 1.1
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "pull_bar",
+          "characterAffinity": ["engineering", "sales", "finance"]
+        },
+        "onThrow": {
+          "damage": 22,
+          "knockback": 430,
+          "spin": true
+        },
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 3.0,
+          "damage": 14
+        }
       }
     },
     {
@@ -46,6 +171,82 @@
           "damage": 24,
           "knockback": 450,
           "spin": true
+        }
+      }
+    },
+    {
+      "id": "office-prop-water",
+      "selector": ".office-prop[aria-label='Water Jug']",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 1.0
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "grab_prop",
+          "characterAffinity": ["hr_legal", "marketing", "corporate"]
+        },
+        "onThrow": {
+          "damage": 16,
+          "knockback": 320,
+          "spin": true
+        },
+        "effect": {
+          "kind": "freeze",
+          "durationSecs": 2.0
+        }
+      }
+    },
+    {
+      "id": "office-prop-globe",
+      "selector": ".office-prop[aria-label='Desk Globe']",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 0.9
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "grab_prop",
+          "characterAffinity": ["hr_legal", "marketing", "corporate"]
+        },
+        "onThrow": {
+          "damage": 16,
+          "knockback": 340,
+          "spin": true
+        },
+        "effect": {
+          "kind": "invert_gravity",
+          "durationSecs": 3.0
+        }
+      }
+    },
+    {
+      "id": "office-prop-mug",
+      "selector": ".office-prop[aria-label='Coffee Mug']",
+      "role": "projectile_ammo",
+      "physics": {
+        "solid": false,
+        "detachOnGrab": true,
+        "mass": 0.7
+      },
+      "interactions": {
+        "onGrab": {
+          "action": "grab_prop",
+          "characterAffinity": ["hr_legal", "marketing", "corporate"]
+        },
+        "onThrow": {
+          "damage": 14,
+          "knockback": 300,
+          "spin": true
+        },
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 2.5,
+          "damage": 12
         }
       }
     },

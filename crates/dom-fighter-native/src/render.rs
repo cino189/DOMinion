@@ -1268,6 +1268,99 @@ fn draw_status_effects(fonts: &Fonts, f: &FighterState, above: Vec2, s: f32) {
             fonts.draw("?", p, Align::Center, font, col);
         }
     }
+
+    let stats = f.department.stats();
+    let body_center = above + vec2(0.0, 18.0 * s + stats.height * 0.5 * s);
+    let body_h = stats.height * s;
+    let body_w = stats.width * s;
+
+    if let FighterStatus::Frozen { frames_left } = f.status {
+        // Translucent ice cube encased around the fighter.
+        let alpha = (frames_left as f32 / 20.0).clamp(0.25, 1.0);
+        let ice = Rect::from_center_size(body_center, vec2(body_w + 18.0 * s, body_h + 12.0 * s));
+        fill_and_stroke_rect(
+            ice,
+            4.0 * s,
+            rgba(120, 220, 255, (95.0 * alpha) as u8),
+            Stroke::new(2.0 * s, rgba(210, 248, 255, (220.0 * alpha) as u8)),
+            Border::Outside,
+        );
+        line(
+            vec2(ice.left() + 6.0 * s, ice.top() + 8.0 * s),
+            vec2(ice.left() + 18.0 * s, ice.top() + 26.0 * s),
+            Stroke::new(1.8 * s, rgba(255, 255, 255, (180.0 * alpha) as u8)),
+        );
+        let font = prop((10.0 * s).clamp(8.0, 13.0));
+        fonts.draw(
+            "ICE",
+            vec2(ice.center().x, ice.top() - 4.0 * s),
+            Align::CenterBottom,
+            font,
+            rgba(200, 245, 255, (235.0 * alpha) as u8),
+        );
+    }
+
+    if f.burn_frames > 0 {
+        // Rising orange/gold embers around the body.
+        let t = f.anim_tick as f32 * 0.16;
+        let alpha = (f.burn_frames as f32 / 30.0).clamp(0.25, 1.0);
+        for i in 0..4 {
+            let phase = (t + i as f32 * 0.72) % 1.0;
+            let x = body_center.x + ((i as f32 * 1.9 + t * 0.9).sin()) * (body_w * 0.55);
+            let y = body_center.y + body_h * 0.4 - phase * body_h * 0.95;
+            let r = ((1.0 - phase) * 5.5 + 2.0) * s;
+            let col = if i % 2 == 0 {
+                rgba(255, 120, 30, (220.0 * alpha * (1.0 - phase * 0.6)) as u8)
+            } else {
+                rgba(255, 215, 70, (220.0 * alpha * (1.0 - phase * 0.6)) as u8)
+            };
+            fill_circle(vec2(x, y), r, col);
+        }
+    }
+
+    if f.poison_frames > 0 {
+        // Rising green toxin bubbles.
+        let t = f.anim_tick as f32 * 0.08;
+        let alpha = (f.poison_frames as f32 / 30.0).clamp(0.25, 1.0);
+        for i in 0..3 {
+            let phase = (t + i as f32 * 0.37) % 1.0;
+            let x = body_center.x + ((i as f32 * 2.3 + t * 2.0).sin()) * (body_w * 0.6);
+            let y = body_center.y + body_h * 0.35 - phase * body_h * 0.9;
+            let r = (3.5 + (i % 2) as f32 * 1.5) * s;
+            fill_circle(
+                vec2(x, y),
+                r,
+                rgba(80, 235, 110, (185.0 * alpha * (1.0 - phase * 0.5)) as u8),
+            );
+            stroke_circle(
+                vec2(x, y),
+                r,
+                Stroke::new(1.0 * s, rgba(190, 255, 200, (170.0 * alpha) as u8)),
+            );
+        }
+    }
+
+    if f.slow_frames > 0 {
+        // Blue drag ring around the torso.
+        let alpha = (f.slow_frames as f32 / 30.0).clamp(0.25, 1.0);
+        stroke_circle(
+            body_center,
+            body_w * 0.68,
+            Stroke::new(2.0 * s, rgba(95, 175, 255, (180.0 * alpha) as u8)),
+        );
+    }
+
+    if f.invert_gravity_frames > 0 {
+        // Violet anti-gravity rings pulsing upward.
+        let t = f.anim_tick as f32 * 0.12;
+        let alpha = (f.invert_gravity_frames as f32 / 30.0).clamp(0.25, 1.0);
+        let y_off = ((t % 1.0) - 0.5) * body_h * 0.6;
+        stroke_circle(
+            vec2(body_center.x, body_center.y - y_off),
+            body_w * 0.72,
+            Stroke::new(2.2 * s, rgba(195, 120, 255, (205.0 * alpha) as u8)),
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

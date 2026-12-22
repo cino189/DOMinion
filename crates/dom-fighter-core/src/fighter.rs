@@ -551,6 +551,10 @@ pub enum FighterStatus {
     ComplianceTraining {
         frames_left: u16,
     },
+    /// Frozen solid by an ice object effect. Can't act or block; ends early on next hit.
+    Frozen {
+        frames_left: u16,
+    },
     /// Corporate holding the opponent overhead. The throw power meter bounces while `frames`
     /// counts up; the next Special press throws along `aim`.
     CarryingFighter {
@@ -602,6 +606,24 @@ pub struct FighterState {
     /// Frames left with left/right and up/down swapped (Sales' "Quick Question").
     #[serde(default)]
     pub confused_frames: u16,
+    /// Frames left burning from a fire object effect.
+    #[serde(default)]
+    pub burn_frames: u16,
+    /// Burn damage per second while `burn_frames > 0`.
+    #[serde(default)]
+    pub burn_dps: f32,
+    /// Frames left poisoned from a poison object effect.
+    #[serde(default)]
+    pub poison_frames: u16,
+    /// Poison damage per second while `poison_frames > 0`.
+    #[serde(default)]
+    pub poison_dps: f32,
+    /// Frames left slowed by a slow object effect.
+    #[serde(default)]
+    pub slow_frames: u16,
+    /// Frames left with inverted gravity from an `invert_gravity` object effect.
+    #[serde(default)]
+    pub invert_gravity_frames: u16,
     /// Set while flying after being thrown by Corporate: the slot that threw this fighter and
     /// the damage the crash will deal.
     #[serde(default)]
@@ -638,6 +660,12 @@ impl FighterState {
             rounds_won: 0,
             combo_hits_taken: 0,
             confused_frames: 0,
+            burn_frames: 0,
+            burn_dps: 0.0,
+            poison_frames: 0,
+            poison_dps: 0.0,
+            slow_frames: 0,
+            invert_gravity_frames: 0,
             thrown_by: None,
             thrown_damage: 0.0,
             variant: 0,
@@ -662,6 +690,12 @@ impl FighterState {
         self.held_prop = None;
         self.combo_hits_taken = 0;
         self.confused_frames = 0;
+        self.burn_frames = 0;
+        self.burn_dps = 0.0;
+        self.poison_frames = 0;
+        self.poison_dps = 0.0;
+        self.slow_frames = 0;
+        self.invert_gravity_frames = 0;
         self.thrown_by = None;
         self.thrown_damage = 0.0;
     }
@@ -806,7 +840,7 @@ impl FighterState {
             FighterStatus::Ko | FighterStatus::Knockdown { .. } => Pose::Ko,
             FighterStatus::Hitstun { .. } | FighterStatus::Carried { .. } => Pose::Hit,
             FighterStatus::Blockstun { .. } => Pose::Block,
-            FighterStatus::ComplianceTraining { .. } => Pose::Idle,
+            FighterStatus::ComplianceTraining { .. } | FighterStatus::Frozen { .. } => Pose::Idle,
             FighterStatus::CarryingFighter { .. } => Pose::HeavySpecial,
             FighterStatus::Attack { spec, .. } => match spec.kind {
                 MoveKind::Light | MoveKind::PropGrabThrow | MoveKind::BatLight => Pose::LightAttack,

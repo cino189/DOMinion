@@ -7,7 +7,7 @@ pub mod math;
 pub mod physics;
 pub mod sim;
 
-pub use config::{ElementMapping, MappingConfig, ObjectRole};
+pub use config::{ElementMapping, MappingConfig, ObjectEffect, ObjectEffectKind, ObjectRole};
 pub use fighter::{
     Department, Facing, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
 };
@@ -2169,5 +2169,135 @@ mod tests {
         state.restart_match(Department::Sales, Department::Finance);
         assert_eq!(state.fighters.len(), 2);
         state.tick(RawInput::default(), RawInput::default());
+    }
+
+    #[test]
+    fn parses_object_effects_from_json() {
+        let json = r#"{
+          "mappings": [
+            {
+              "id": "bomb",
+              "selector": ".bomb",
+              "role": "hazard_prop",
+              "physics": { "solid": true, "destructible": true, "hp": 60 },
+              "interactions": {
+                "effect": { "kind": "explode", "radius": 150, "damage": 45 }
+              }
+            },
+            {
+              "id": "ice",
+              "selector": ".ice",
+              "role": "projectile_ammo",
+              "interactions": {
+                "effect": { "kind": "freeze", "durationSecs": 2.0 }
+              }
+            },
+            {
+              "id": "mug",
+              "selector": ".mug",
+              "role": "projectile_ammo",
+              "interactions": {
+                "effect": { "kind": "fire", "durationSecs": 3.0, "damage": 20 }
+              }
+            },
+            {
+              "id": "globe",
+              "selector": ".globe",
+              "role": "projectile_ammo",
+              "interactions": {
+                "effect": { "kind": "invert_gravity", "durationSecs": 2.5 }
+              }
+            },
+            {
+              "id": "files",
+              "selector": ".files",
+              "role": "hazard_prop",
+              "interactions": {
+                "effect": { "kind": "slow", "durationSecs": 3.5 }
+              }
+            },
+            {
+              "id": "plunger",
+              "selector": ".plunger",
+              "role": "projectile_ammo",
+              "interactions": {
+                "effect": { "kind": "poison", "durationSecs": 4.0, "damage": 12 }
+              }
+            }
+          ]
+        }"#;
+        let cfg = MappingConfig::from_json_str(json).expect("valid effects config");
+        assert_eq!(cfg.mappings.len(), 6);
+        assert_eq!(
+            cfg.mappings[0].interactions.effect.as_ref().unwrap().kind,
+            ObjectEffectKind::Explode
+        );
+        assert_eq!(
+            cfg.mappings[1].interactions.effect.as_ref().unwrap().kind,
+            ObjectEffectKind::Freeze
+        );
+        assert_eq!(
+            cfg.mappings[2].interactions.effect.as_ref().unwrap().kind,
+            ObjectEffectKind::Fire
+        );
+        assert_eq!(
+            cfg.mappings[3].interactions.effect.as_ref().unwrap().kind,
+            ObjectEffectKind::InvertGravity
+        );
+        assert_eq!(
+            cfg.mappings[4].interactions.effect.as_ref().unwrap().kind,
+            ObjectEffectKind::Slow
+        );
+        assert_eq!(
+            cfg.mappings[5].interactions.effect.as_ref().unwrap().kind,
+            ObjectEffectKind::Poison
+        );
+    }
+
+    #[test]
+    fn object_effects_apply_dot_slow_freeze_and_antigrav() {
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Engineering,
+            Department::Finance,
+            false,
+        );
+        state.phase = RoundPhase::Fighting;
+        let floor_y = state.effective_floor_y();
+        state.fighters[0].pos = Vec2::new(400.0, floor_y);
+        state.fighters[1].pos = Vec2::new(900.0, floor_y);
+
+        // Burn & poison deal damage over time
+        let hp0 = state.fighters[0].hp;
+        state.fighters[0].burn_frames = 60;
+        state.fighters[0].burn_dps = 30.0;
+        state.fighters[0].poison_frames = 60;
+        state.fighters[0].poison_dps = 20.0;
+        for _ in 0..60 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[0].hp < hp0 - 40.0);
+
+        // Invert gravity lifts fighter upward
+        state.fighters[1].invert_gravity_frames = 40;
+        let y0 = state.fighters[1].pos.y;
+        for _ in 0..25 {
+            state.tick(RawInput::default(), RawInput::default());
+        }
+        assert!(state.fighters[1].pos.y < y0 - 25.0);
+
+        // Frozen stops horizontal movement
+        state.fighters[0].status = FighterStatus::Frozen { frames_left: 60 };
+        let x0 = state.fighters[0].pos.x;
+        for _ in 0..20 {
+            state.tick(
+                RawInput {
+                    right: true,
+                    ..Default::default()
+                },
+                RawInput::default(),
+            );
+        }
+        assert!((state.fighters[0].pos.x - x0).abs() < 1.0);
     }
 }

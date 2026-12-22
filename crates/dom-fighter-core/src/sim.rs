@@ -1,5 +1,5 @@
 use crate::ai::AiController;
-use crate::config::ObjectRole;
+use crate::config::{ObjectEffect, ObjectEffectKind, ObjectRole};
 use crate::fighter::{
     AD_POPUP_FRAMES, CARRY_MIN_FRAMES, COMPLIANCE_TRAINING_FRAMES, Department, Facing,
     FighterState, FighterStatus, HeldProp, HeldPropKind, MAX_CARRY_FRAMES, MAX_THROW_CHARGE_FRAMES,
@@ -933,6 +933,57 @@ impl MatchState {
             .special_cooldown_frames
             .saturating_sub(1);
         self.fighters[slot].confused_frames = self.fighters[slot].confused_frames.saturating_sub(1);
+        self.fighters[slot].slow_frames = self.fighters[slot].slow_frames.saturating_sub(1);
+        self.fighters[slot].invert_gravity_frames =
+            self.fighters[slot].invert_gravity_frames.saturating_sub(1);
+
+        // Damage-over-time effects: fire (burn) and poison.
+        if self.phase == RoundPhase::Fighting && self.fighters[slot].hp > 0.0 {
+            if self.fighters[slot].burn_frames > 0 {
+                let tick_dmg = self.fighters[slot].burn_dps * FIXED_DT;
+                self.fighters[slot].burn_frames = self.fighters[slot].burn_frames.saturating_sub(1);
+                self.fighters[slot].hp = (self.fighters[slot].hp - tick_dmg).max(0.0);
+                if self.fighters[slot].burn_frames.is_multiple_of(8) {
+                    let body = self.fighters[slot].body_rect().center();
+                    let jitter =
+                        Vec2::new(self.rng.next_signed() * 14.0, self.rng.next_signed() * 18.0);
+                    self.spawn_sparks(body + jitter, ParticleKind::HitSpark, 1);
+                }
+                if self.fighters[slot].burn_frames == 0 {
+                    self.fighters[slot].burn_dps = 0.0;
+                }
+            }
+            if self.fighters[slot].poison_frames > 0 && self.fighters[slot].hp > 0.0 {
+                let tick_dmg = self.fighters[slot].poison_dps * FIXED_DT;
+                self.fighters[slot].poison_frames =
+                    self.fighters[slot].poison_frames.saturating_sub(1);
+                self.fighters[slot].hp = (self.fighters[slot].hp - tick_dmg).max(0.0);
+                if self.fighters[slot].poison_frames == 0 {
+                    self.fighters[slot].poison_dps = 0.0;
+                }
+            }
+            if self.fighters[slot].hp <= 0.0
+                && !matches!(
+                    self.fighters[slot].status,
+                    FighterStatus::Ko | FighterStatus::Knockdown { .. }
+                )
+            {
+                self.fighters[slot].status = FighterStatus::Knockdown { frames_left: 42 };
+                self.fighters[slot].vel = Vec2::new(0.0, -200.0);
+                self.fighters[slot].grounded = false;
+            }
+        }
+
+        let slow_mult = if self.fighters[slot].slow_frames > 0 {
+            0.50
+        } else {
+            1.0
+        };
+        let jump_mult = if self.fighters[slot].slow_frames > 0 {
+            0.78
+        } else {
+            1.0
+        };
 
         let raw = self.buffers[slot].current();
         let dept = self.fighters[slot].department;
@@ -985,6 +1036,18 @@ impl MatchState {
                     }
                 };
             }
+            FighterStatus::Frozen { frames_left } => {
+                if self.fighters[slot].grounded {
+                    self.fighters[slot].vel.x *= 0.75;
+                }
+                self.fighters[slot].status = if frames_left <= 1 {
+                    FighterStatus::Idle
+                } else {
+                    FighterStatus::Frozen {
+                        frames_left: frames_left - 1,
+                    }
+                };
+            }
             FighterStatus::CarryingFighter { frames, aim } => {
                 if self.carried_by(slot).is_none() {
                     self.fighters[slot].status = FighterStatus::Idle;
@@ -1029,7 +1092,7 @@ impl MatchState {
                 self.fighters[slot].status = FighterStatus::Hitstun { frames_left: 12 };
             }
             FighterStatus::Dash { frames_left, dir } => {
-                self.fighters[slot].vel.x = dir * stats.dash_speed;
+                self.fighters[slot].vel.x = dir * stats.dash_speed * slow_mult;
                 if frames_left <= 1 {
                     self.fighters[slot].status = FighterStatus::Idle;
                 } else {
@@ -1161,7 +1224,7 @@ impl MatchState {
                         self.fighters[slot].status = FighterStatus::Idle;
                     }
                     if self.fighters[slot].grounded {
-                        self.fighters[slot].vel.y = -stats.jump_speed;
+                        self.fighters[slot].vel.y = -stats.jump_speed * jump_mult;
                         self.fighters[slot].grounded = false;
                         self.fighters[slot].standing_on_object = None;
                         self.fighters[slot].air_jumps_left = 1;
@@ -1169,10 +1232,10 @@ impl MatchState {
                         self.spawn_dust(foot, 5);
                     } else {
                         self.fighters[slot].air_jumps_left -= 1;
-                        self.fighters[slot].vel.y = -stats.jump_speed * 0.88;
+                        self.fighters[slot].vel.y = -stats.jump_speed * 0.88 * jump_mult;
                         let axis = raw.axis_x();
                         if axis != 0.0 {
-                            self.fighters[slot].vel.x = axis * stats.walk_speed * 1.05;
+                            self.fighters[slot].vel.x = axis * stats.walk_speed * 1.05 * slow_mult;
                         }
                         let foot = self.fighters[slot].pos;
                         self.spawn_dust(foot, 6);
@@ -1202,13 +1265,14 @@ impl MatchState {
                             self.fighters[slot].vel.x = 0.0;
                             self.fighters[slot].status = FighterStatus::Crouch;
                         } else if axis != 0.0 {
+                            let walk_speed = stats.walk_speed * slow_mult;
                             if self.fighters[slot].grounded {
-                                self.fighters[slot].vel.x = axis * stats.walk_speed;
+                                self.fighters[slot].vel.x = axis * walk_speed;
                                 self.fighters[slot].status = FighterStatus::Walk;
                             } else {
                                 // Smooth air control while preserving faster dash-jump momentum
-                                let target_vx = axis * stats.walk_speed;
-                                if self.fighters[slot].vel.x * axis < stats.walk_speed {
+                                let target_vx = axis * walk_speed;
+                                if self.fighters[slot].vel.x * axis < walk_speed {
                                     self.fighters[slot].vel.x =
                                         self.fighters[slot].vel.x * 0.72 + target_vx * 0.28;
                                 }
@@ -1521,6 +1585,7 @@ impl MatchState {
                 throw_spin: true,
                 smash_fragments: 4,
                 smash_stun_ms: 0,
+                effect: None,
             },
         };
         let mut obj = RuntimeArenaObject::new(data);
@@ -2174,7 +2239,12 @@ impl MatchState {
             }
         }
 
-        if self.fighters[slot].grounded {
+        if self.fighters[slot].invert_gravity_frames > 0 {
+            self.fighters[slot].grounded = false;
+            self.fighters[slot].standing_on_object = None;
+            self.fighters[slot].vel.y -= GRAVITY * 0.55 * FIXED_DT;
+            self.fighters[slot].vel.y = self.fighters[slot].vel.y.max(-420.0);
+        } else if self.fighters[slot].grounded {
             self.fighters[slot].vel.y = 0.0;
         } else {
             self.fighters[slot].vel.y += GRAVITY * FIXED_DT;
@@ -2439,9 +2509,33 @@ impl MatchState {
                 *hit_connected = true;
                 is_bat_swing = matches!(spec.kind, MoveKind::BatLight | MoveKind::BatHeavy);
             }
+            let melee_effect = if is_bat_swing {
+                self.fighters[attacker]
+                    .held_prop
+                    .and_then(|hp| self.object_effect(hp.object_id))
+                    .filter(|e| e.on_melee_hit)
+            } else {
+                None
+            };
 
             for &(defender, _) in &hits {
                 self.apply_hit_to_fighter(attacker, defender, hb);
+                if let Some(ref eff) = melee_effect {
+                    let landed = matches!(
+                        self.fighters[defender].status,
+                        FighterStatus::Hitstun { .. }
+                            | FighterStatus::Knockdown { .. }
+                            | FighterStatus::Ko
+                    );
+                    if landed {
+                        self.apply_object_effect_to_fighter(
+                            eff,
+                            defender,
+                            Some(attacker),
+                            first_hurt.center(),
+                        );
+                    }
+                }
             }
 
             if is_bat_swing && !bat_used[attacker] {
@@ -2705,6 +2799,11 @@ impl MatchState {
                         proj.owner_slot,
                     );
                 }
+                if let Some(eff) = self.object_effect(object_id).filter(|e| e.on_throw)
+                    && eff.kind == ObjectEffectKind::Explode
+                {
+                    self.trigger_object_effect_aoe(&eff, at, None, None);
+                }
                 continue;
             }
 
@@ -2754,6 +2853,27 @@ impl MatchState {
                 );
                 if landed {
                     self.spawn_impact_callout(proj.pos, &impact);
+                    if let Some(eff) = self.object_effect(object_id).filter(|e| e.on_throw) {
+                        if eff.kind == ObjectEffectKind::Explode {
+                            self.trigger_object_effect_aoe(
+                                &eff,
+                                proj.pos,
+                                Some(attacker_slot),
+                                Some(enemy_slot),
+                            );
+                        } else {
+                            self.apply_object_effect_to_fighter(
+                                &eff,
+                                enemy_slot,
+                                Some(attacker_slot),
+                                proj.pos,
+                            );
+                        }
+                    }
+                } else if let Some(eff) = self.object_effect(object_id).filter(|e| e.on_throw)
+                    && eff.kind == ObjectEffectKind::Explode
+                {
+                    self.trigger_object_effect_aoe(&eff, proj.pos, Some(attacker_slot), None);
                 }
                 self.physics.remove_thrown_prop(proj.uid);
                 self.spawn_uv_shatter(
@@ -2976,6 +3096,120 @@ impl MatchState {
                 smash_fragments,
             );
             self.spawn_callout(center, "TABLE DROPPED!", [255, 160, 80, 255]);
+        }
+
+        if let Some(eff) = self.object_effect(obj_id).filter(|e| e.on_smash) {
+            self.trigger_object_effect_aoe(&eff, center, None, None);
+        }
+    }
+
+    fn object_effect(&self, object_id: u32) -> Option<ObjectEffect> {
+        self.objects
+            .iter()
+            .find(|o| o.data.id == object_id)
+            .and_then(|o| o.data.interactions.effect.clone())
+    }
+
+    fn apply_object_effect_to_fighter(
+        &mut self,
+        effect: &ObjectEffect,
+        target: usize,
+        attacker: Option<usize>,
+        at: Vec2,
+    ) {
+        if self.fighters[target].hp <= 0.0
+            || matches!(
+                self.fighters[target].status,
+                FighterStatus::Ko | FighterStatus::Carried { .. }
+            )
+        {
+            return;
+        }
+        let frames = effect.effective_duration_frames().max(1);
+        match effect.kind {
+            ObjectEffectKind::Explode => {
+                let dmg = effect.effective_damage();
+                let dir = if self.fighters[target].pos.x >= at.x {
+                    1.0
+                } else {
+                    -1.0
+                };
+                self.fighters[target].hp = (self.fighters[target].hp - dmg).max(0.0);
+                self.fighters[target].vel = Vec2::new(dir * 480.0, -420.0);
+                self.fighters[target].grounded = false;
+                self.fighters[target].standing_on_object = None;
+                self.fighters[target].status = FighterStatus::Knockdown { frames_left: 36 };
+                if let Some(att) = attacker {
+                    self.fighters[att].meter = (self.fighters[att].meter + 8.0).min(100.0);
+                }
+            }
+            ObjectEffectKind::Freeze => {
+                self.fighters[target].status = FighterStatus::Frozen {
+                    frames_left: frames,
+                };
+                self.fighters[target].vel.x = 0.0;
+                self.spawn_sparks(at, ParticleKind::BlockSpark, 10);
+                self.spawn_callout(at, "FROZEN!", [130, 225, 255, 255]);
+            }
+            ObjectEffectKind::Fire => {
+                self.fighters[target].burn_frames = self.fighters[target].burn_frames.max(frames);
+                self.fighters[target].burn_dps = self.fighters[target]
+                    .burn_dps
+                    .max(effect.effective_damage());
+                self.spawn_sparks(at, ParticleKind::HitSpark, 8);
+                self.spawn_callout(at, "BURNING!", [255, 130, 45, 255]);
+            }
+            ObjectEffectKind::InvertGravity => {
+                self.fighters[target].invert_gravity_frames =
+                    self.fighters[target].invert_gravity_frames.max(frames);
+                self.fighters[target].grounded = false;
+                self.fighters[target].standing_on_object = None;
+                self.fighters[target].vel.y = self.fighters[target].vel.y.min(-180.0);
+                self.spawn_callout(at, "ANTI-GRAV!", [195, 120, 255, 255]);
+            }
+            ObjectEffectKind::Slow => {
+                self.fighters[target].slow_frames = self.fighters[target].slow_frames.max(frames);
+                self.spawn_callout(at, "SLOWED!", [110, 185, 255, 255]);
+            }
+            ObjectEffectKind::Poison => {
+                self.fighters[target].poison_frames =
+                    self.fighters[target].poison_frames.max(frames);
+                self.fighters[target].poison_dps = self.fighters[target]
+                    .poison_dps
+                    .max(effect.effective_damage());
+                self.spawn_callout(at, "POISONED!", [95, 240, 115, 255]);
+            }
+        }
+    }
+
+    fn trigger_object_effect_aoe(
+        &mut self,
+        effect: &ObjectEffect,
+        origin: Vec2,
+        exclude_owner: Option<usize>,
+        already_hit: Option<usize>,
+    ) {
+        let radius = effect.effective_radius();
+        let radius_sq = radius * radius;
+        if effect.kind == ObjectEffectKind::Explode {
+            self.screen_shake = self.screen_shake.max(12.0);
+            self.spawn_sparks(origin, ParticleKind::HitSpark, 22);
+            self.spawn_dust(origin, 10);
+            self.physics.apply_radial_blast(origin, radius, 8.5);
+            self.spawn_callout(origin, "BOOM!", [255, 120, 40, 255]);
+        }
+        let targets: Vec<usize> = (0..self.fighters.len())
+            .filter(|&slot| {
+                if exclude_owner == Some(slot) || already_hit == Some(slot) {
+                    return false;
+                }
+                let center = self.fighters[slot].body_rect().center();
+                (center - origin).length_sq() <= radius_sq
+            })
+            .collect();
+        for slot in targets {
+            let at = self.fighters[slot].body_rect().center();
+            self.apply_object_effect_to_fighter(effect, slot, exclude_owner, at);
         }
     }
 

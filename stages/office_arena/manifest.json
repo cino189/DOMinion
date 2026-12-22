@@ -9,6 +9,108 @@
   "objects": [
     {
       "id": 1,
+      "mapping_id": "office-bar-plunger",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 922.0,
+        "y": 612.0,
+        "w": 22.0,
+        "h": 82.0
+      },
+      "sprite_path": "sprites/office_bar_plunger_01.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"1\"]",
+      "label": "Plunger",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 420.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "poison",
+          "durationSecs": 4.5,
+          "radius": null,
+          "damage": 12.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
+      }
+    },
+    {
+      "id": 2,
+      "mapping_id": "office-bar-lamp",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 1178.0,
+        "y": 582.0,
+        "w": 26.0,
+        "h": 112.0
+      },
+      "sprite_path": "sprites/office_bar_lamp_02.png",
+      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"2\"]",
+      "label": "Floor Lamp",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 1.1,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "pull_bar",
+        "character_affinity": [
+          "engineering",
+          "sales",
+          "finance"
+        ],
+        "throw_damage": 22.0,
+        "throw_knockback": 430.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 3.0,
+          "radius": null,
+          "damage": 14.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
+      }
+    },
+    {
+      "id": 3,
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
@@ -17,93 +119,9 @@
         "w": 32.0,
         "h": 94.0
       },
-      "sprite_path": "sprites/office_bars_01.png",
-      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"1\"]",
-      "label": "Desk Flag Pole",
-      "physics": {
-        "solid": false,
-        "one_way_top": false,
-        "destructible": false,
-        "melee_only": true,
-        "drop_contents_on_break": true,
-        "hp": 9999.0,
-        "max_hp": 9999.0,
-        "mass": 1.1,
-        "detach_on_grab": true,
-        "shatter_on_break": false
-      },
-      "interactions": {
-        "dust_on_land": true,
-        "heavy_hit_shake": 4.0,
-        "heavy_hit_hp_damage": 25.0,
-        "grab_action": "pull_bar",
-        "character_affinity": [
-          "engineering",
-          "sales",
-          "finance"
-        ],
-        "throw_damage": 24.0,
-        "throw_knockback": 450.0,
-        "throw_spin": true,
-        "smash_fragments": 6,
-        "smash_stun_ms": 200
-      }
-    },
-    {
-      "id": 2,
-      "mapping_id": "office-bars",
-      "role": "projectile_ammo",
-      "rect": {
-        "x": 550.0,
-        "y": 366.0,
-        "w": 76.0,
-        "h": 12.0
-      },
-      "sprite_path": "sprites/office_bars_02.png",
-      "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"2\"]",
-      "label": "Pointer Stick",
-      "physics": {
-        "solid": false,
-        "one_way_top": false,
-        "destructible": false,
-        "melee_only": true,
-        "drop_contents_on_break": true,
-        "hp": 9999.0,
-        "max_hp": 9999.0,
-        "mass": 1.1,
-        "detach_on_grab": true,
-        "shatter_on_break": false
-      },
-      "interactions": {
-        "dust_on_land": true,
-        "heavy_hit_shake": 4.0,
-        "heavy_hit_hp_damage": 25.0,
-        "grab_action": "pull_bar",
-        "character_affinity": [
-          "engineering",
-          "sales",
-          "finance"
-        ],
-        "throw_damage": 24.0,
-        "throw_knockback": 450.0,
-        "throw_spin": true,
-        "smash_fragments": 6,
-        "smash_stun_ms": 200
-      }
-    },
-    {
-      "id": 3,
-      "mapping_id": "office-bars",
-      "role": "projectile_ammo",
-      "rect": {
-        "x": 26.0,
-        "y": 584.0,
-        "w": 24.0,
-        "h": 110.0
-      },
       "sprite_path": "sprites/office_bars_03.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"3\"]",
-      "label": "Broom",
+      "label": "Desk Flag Pole",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -138,14 +156,14 @@
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
-        "x": 62.0,
-        "y": 588.0,
-        "w": 24.0,
-        "h": 106.0
+        "x": 550.0,
+        "y": 366.0,
+        "w": 76.0,
+        "h": 12.0
       },
       "sprite_path": "sprites/office_bars_04.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"4\"]",
-      "label": "Mop",
+      "label": "Pointer Stick",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -180,14 +198,14 @@
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
-        "x": 328.0,
-        "y": 594.0,
-        "w": 22.0,
-        "h": 100.0
+        "x": 26.0,
+        "y": 584.0,
+        "w": 24.0,
+        "h": 110.0
       },
       "sprite_path": "sprites/office_bars_05.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"5\"]",
-      "label": "Umbrella",
+      "label": "Broom",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -222,14 +240,14 @@
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
-        "x": 620.0,
-        "y": 558.0,
-        "w": 40.0,
-        "h": 136.0
+        "x": 62.0,
+        "y": 588.0,
+        "w": 24.0,
+        "h": 106.0
       },
       "sprite_path": "sprites/office_bars_06.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"6\"]",
-      "label": "Company Flag Pole",
+      "label": "Mop",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -264,14 +282,14 @@
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
-        "x": 922.0,
-        "y": 612.0,
+        "x": 328.0,
+        "y": 594.0,
         "w": 22.0,
-        "h": 82.0
+        "h": 100.0
       },
       "sprite_path": "sprites/office_bars_07.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"7\"]",
-      "label": "Plunger",
+      "label": "Umbrella",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -306,14 +324,14 @@
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1140.0,
-        "y": 580.0,
-        "w": 24.0,
-        "h": 114.0
+        "x": 620.0,
+        "y": 558.0,
+        "w": 40.0,
+        "h": 136.0
       },
       "sprite_path": "sprites/office_bars_08.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"8\"]",
-      "label": "Coat Rack",
+      "label": "Company Flag Pole",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -348,14 +366,14 @@
       "mapping_id": "office-bars",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1178.0,
-        "y": 582.0,
-        "w": 26.0,
-        "h": 112.0
+        "x": 1140.0,
+        "y": 580.0,
+        "w": 24.0,
+        "h": 114.0
       },
       "sprite_path": "sprites/office_bars_09.png",
       "dom_selector_ref": "svg.office-spear[data-dom-fighter-id=\"9\"]",
-      "label": "Floor Lamp",
+      "label": "Coat Rack",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -429,7 +447,7 @@
     },
     {
       "id": 11,
-      "mapping_id": "office-tables",
+      "mapping_id": "office-copier",
       "role": "hazard_prop",
       "rect": {
         "x": 108.0,
@@ -437,7 +455,7 @@
         "w": 96.0,
         "h": 108.0
       },
-      "sprite_path": "sprites/office_tables_11.png",
+      "sprite_path": "sprites/office_copier_11.png",
       "dom_selector_ref": "table.office-container.copier[data-dom-fighter-id=\"11\"]",
       "label": "COPIER X9 SCAN COPY TONER A4 TRAY 1 TRAY",
       "physics": {
@@ -462,50 +480,21 @@
         "throw_knockback": 400.0,
         "throw_spin": true,
         "smash_fragments": 10,
-        "smash_stun_ms": 240
+        "smash_stun_ms": 240,
+        "effect": {
+          "kind": "explode",
+          "durationSecs": null,
+          "radius": 155.0,
+          "damage": 48.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
       }
     },
     {
       "id": 19,
-      "mapping_id": "office-tables",
-      "role": "hazard_prop",
-      "rect": {
-        "x": 730.0,
-        "y": 602.0,
-        "w": 112.0,
-        "h": 92.0
-      },
-      "sprite_path": "sprites/office_tables_19.png",
-      "dom_selector_ref": "table.office-container.cabinet[data-dom-fighter-id=\"19\"]",
-      "label": "FILES Q1-Q2 HR LEGAL TAX TAXES W-2",
-      "physics": {
-        "solid": true,
-        "one_way_top": true,
-        "destructible": true,
-        "melee_only": true,
-        "drop_contents_on_break": true,
-        "hp": 110.0,
-        "max_hp": 110.0,
-        "mass": 1.0,
-        "detach_on_grab": false,
-        "shatter_on_break": true
-      },
-      "interactions": {
-        "dust_on_land": true,
-        "heavy_hit_shake": 8.0,
-        "heavy_hit_hp_damage": 35.0,
-        "grab_action": "grab_prop",
-        "character_affinity": [],
-        "throw_damage": 20.0,
-        "throw_knockback": 400.0,
-        "throw_spin": true,
-        "smash_fragments": 10,
-        "smash_stun_ms": 240
-      }
-    },
-    {
-      "id": 27,
-      "mapping_id": "office-tables",
+      "mapping_id": "office-coffee-cart",
       "role": "hazard_prop",
       "rect": {
         "x": 966.0,
@@ -513,8 +502,8 @@
         "w": 108.0,
         "h": 78.0
       },
-      "sprite_path": "sprites/office_tables_27.png",
-      "dom_selector_ref": "table.office-container.coffee-cart[data-dom-fighter-id=\"27\"]",
+      "sprite_path": "sprites/office_coffee_cart_19.png",
+      "dom_selector_ref": "table.office-container.coffee-cart[data-dom-fighter-id=\"19\"]",
       "label": "COFFEE BAR BREW PODS CUPS MILK",
       "physics": {
         "solid": true,
@@ -522,8 +511,8 @@
         "destructible": true,
         "melee_only": true,
         "drop_contents_on_break": true,
-        "hp": 110.0,
-        "max_hp": 110.0,
+        "hp": 100.0,
+        "max_hp": 100.0,
         "mass": 1.0,
         "detach_on_grab": false,
         "shatter_on_break": true
@@ -538,7 +527,63 @@
         "throw_knockback": 400.0,
         "throw_spin": true,
         "smash_fragments": 10,
-        "smash_stun_ms": 240
+        "smash_stun_ms": 240,
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 3.5,
+          "radius": 120.0,
+          "damage": 18.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
+      }
+    },
+    {
+      "id": 25,
+      "mapping_id": "office-cabinet",
+      "role": "hazard_prop",
+      "rect": {
+        "x": 730.0,
+        "y": 602.0,
+        "w": 112.0,
+        "h": 92.0
+      },
+      "sprite_path": "sprites/office_cabinet_25.png",
+      "dom_selector_ref": "table.office-container.cabinet[data-dom-fighter-id=\"25\"]",
+      "label": "FILES Q1-Q2 HR LEGAL TAX TAXES W-2",
+      "physics": {
+        "solid": true,
+        "one_way_top": true,
+        "destructible": true,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 115.0,
+        "max_hp": 115.0,
+        "mass": 1.0,
+        "detach_on_grab": false,
+        "shatter_on_break": true
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 8.0,
+        "heavy_hit_hp_damage": 35.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [],
+        "throw_damage": 20.0,
+        "throw_knockback": 400.0,
+        "throw_spin": true,
+        "smash_fragments": 10,
+        "smash_stun_ms": 240,
+        "effect": {
+          "kind": "slow",
+          "durationSecs": 3.5,
+          "radius": 120.0,
+          "damage": null,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
       }
     },
     {
@@ -885,17 +930,17 @@
     },
     {
       "id": 42,
-      "mapping_id": "office-props",
+      "mapping_id": "office-prop-water",
       "role": "projectile_ammo",
       "rect": {
-        "x": 84.0,
-        "y": 202.0,
-        "w": 50.0,
-        "h": 40.0
+        "x": 1094.0,
+        "y": 646.0,
+        "w": 30.0,
+        "h": 48.0
       },
-      "sprite_path": "sprites/office_props_42.png",
+      "sprite_path": "sprites/office_prop_water_42.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"42\"]",
-      "label": "Monitor",
+      "label": "Water Jug",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -904,7 +949,7 @@
         "drop_contents_on_break": true,
         "hp": 9999.0,
         "max_hp": 9999.0,
-        "mass": 0.9,
+        "mass": 1.0,
         "detach_on_grab": true,
         "shatter_on_break": false
       },
@@ -918,26 +963,35 @@
           "marketing",
           "corporate"
         ],
-        "throw_damage": 18.0,
-        "throw_knockback": 360.0,
+        "throw_damage": 16.0,
+        "throw_knockback": 320.0,
         "throw_spin": true,
         "smash_fragments": 6,
-        "smash_stun_ms": 200
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "freeze",
+          "durationSecs": 2.0,
+          "radius": null,
+          "damage": null,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
       }
     },
     {
       "id": 43,
-      "mapping_id": "office-props",
+      "mapping_id": "office-prop-globe",
       "role": "projectile_ammo",
       "rect": {
-        "x": 146.0,
-        "y": 225.0,
-        "w": 60.0,
-        "h": 17.0
+        "x": 1140.0,
+        "y": 204.0,
+        "w": 32.0,
+        "h": 38.0
       },
-      "sprite_path": "sprites/office_props_43.png",
+      "sprite_path": "sprites/office_prop_globe_43.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"43\"]",
-      "label": "Keyboard",
+      "label": "Desk Globe",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -960,58 +1014,25 @@
           "marketing",
           "corporate"
         ],
-        "throw_damage": 18.0,
-        "throw_knockback": 360.0,
+        "throw_damage": 16.0,
+        "throw_knockback": 340.0,
         "throw_spin": true,
         "smash_fragments": 6,
-        "smash_stun_ms": 200
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "invert_gravity",
+          "durationSecs": 3.0,
+          "radius": null,
+          "damage": null,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
       }
     },
     {
       "id": 44,
-      "mapping_id": "office-props",
-      "role": "projectile_ammo",
-      "rect": {
-        "x": 220.0,
-        "y": 206.0,
-        "w": 26.0,
-        "h": 36.0
-      },
-      "sprite_path": "sprites/office_props_44.png",
-      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"44\"]",
-      "label": "Trophy",
-      "physics": {
-        "solid": false,
-        "one_way_top": false,
-        "destructible": false,
-        "melee_only": true,
-        "drop_contents_on_break": true,
-        "hp": 9999.0,
-        "max_hp": 9999.0,
-        "mass": 0.9,
-        "detach_on_grab": true,
-        "shatter_on_break": false
-      },
-      "interactions": {
-        "dust_on_land": true,
-        "heavy_hit_shake": 4.0,
-        "heavy_hit_hp_damage": 25.0,
-        "grab_action": "grab_prop",
-        "character_affinity": [
-          "hr_legal",
-          "marketing",
-          "corporate"
-        ],
-        "throw_damage": 18.0,
-        "throw_knockback": 360.0,
-        "throw_spin": true,
-        "smash_fragments": 6,
-        "smash_stun_ms": 200
-      }
-    },
-    {
-      "id": 45,
-      "mapping_id": "office-props",
+      "mapping_id": "office-prop-mug",
       "role": "projectile_ammo",
       "rect": {
         "x": 256.0,
@@ -1019,7 +1040,58 @@
         "w": 22.0,
         "h": 22.0
       },
-      "sprite_path": "sprites/office_props_45.png",
+      "sprite_path": "sprites/office_prop_mug_44.png",
+      "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"44\"]",
+      "label": "Coffee Mug",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": true,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.7,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "grab_prop",
+        "character_affinity": [
+          "hr_legal",
+          "marketing",
+          "corporate"
+        ],
+        "throw_damage": 14.0,
+        "throw_knockback": 300.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 2.5,
+          "radius": null,
+          "damage": 12.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
+      }
+    },
+    {
+      "id": 45,
+      "mapping_id": "office-prop-mug",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 642.0,
+        "y": 356.0,
+        "w": 22.0,
+        "h": 22.0
+      },
+      "sprite_path": "sprites/office_prop_mug_45.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"45\"]",
       "label": "Coffee Mug",
       "physics": {
@@ -1030,7 +1102,7 @@
         "drop_contents_on_break": true,
         "hp": 9999.0,
         "max_hp": 9999.0,
-        "mass": 0.9,
+        "mass": 0.7,
         "detach_on_grab": true,
         "shatter_on_break": false
       },
@@ -1044,26 +1116,35 @@
           "marketing",
           "corporate"
         ],
-        "throw_damage": 18.0,
-        "throw_knockback": 360.0,
+        "throw_damage": 14.0,
+        "throw_knockback": 300.0,
         "throw_spin": true,
         "smash_fragments": 6,
-        "smash_stun_ms": 200
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 2.5,
+          "radius": null,
+          "damage": 12.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
       }
     },
     {
       "id": 46,
-      "mapping_id": "office-props",
+      "mapping_id": "office-prop-mug",
       "role": "projectile_ammo",
       "rect": {
-        "x": 516.0,
-        "y": 198.0,
-        "w": 64.0,
-        "h": 44.0
+        "x": 200.0,
+        "y": 496.0,
+        "w": 22.0,
+        "h": 22.0
       },
-      "sprite_path": "sprites/office_props_46.png",
+      "sprite_path": "sprites/office_prop_mug_46.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"46\"]",
-      "label": "Dual Monitor",
+      "label": "Coffee Mug",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1072,7 +1153,7 @@
         "drop_contents_on_break": true,
         "hp": 9999.0,
         "max_hp": 9999.0,
-        "mass": 0.9,
+        "mass": 0.7,
         "detach_on_grab": true,
         "shatter_on_break": false
       },
@@ -1086,11 +1167,20 @@
           "marketing",
           "corporate"
         ],
-        "throw_damage": 18.0,
-        "throw_knockback": 360.0,
+        "throw_damage": 14.0,
+        "throw_knockback": 300.0,
         "throw_spin": true,
         "smash_fragments": 6,
-        "smash_stun_ms": 200
+        "smash_stun_ms": 200,
+        "effect": {
+          "kind": "fire",
+          "durationSecs": 2.5,
+          "radius": null,
+          "damage": 12.0,
+          "onSmash": true,
+          "onThrow": true,
+          "onMeleeHit": true
+        }
       }
     },
     {
@@ -1098,14 +1188,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 664.0,
-        "y": 212.0,
-        "w": 30.0,
-        "h": 30.0
+        "x": 84.0,
+        "y": 202.0,
+        "w": 50.0,
+        "h": 40.0
       },
       "sprite_path": "sprites/office_props_47.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"47\"]",
-      "label": "Desk Phone",
+      "label": "Monitor",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1140,7 +1230,7 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 706.0,
+        "x": 146.0,
         "y": 225.0,
         "w": 60.0,
         "h": 17.0
@@ -1182,14 +1272,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1006.0,
-        "y": 202.0,
-        "w": 50.0,
-        "h": 40.0
+        "x": 220.0,
+        "y": 206.0,
+        "w": 26.0,
+        "h": 36.0
       },
       "sprite_path": "sprites/office_props_49.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"49\"]",
-      "label": "Monitor",
+      "label": "Trophy",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1224,14 +1314,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1068.0,
-        "y": 225.0,
-        "w": 60.0,
-        "h": 17.0
+        "x": 516.0,
+        "y": 198.0,
+        "w": 64.0,
+        "h": 44.0
       },
       "sprite_path": "sprites/office_props_50.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"50\"]",
-      "label": "Keyboard",
+      "label": "Dual Monitor",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1266,14 +1356,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1140.0,
-        "y": 204.0,
-        "w": 32.0,
-        "h": 38.0
+        "x": 664.0,
+        "y": 212.0,
+        "w": 30.0,
+        "h": 30.0
       },
       "sprite_path": "sprites/office_props_51.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"51\"]",
-      "label": "Desk Globe",
+      "label": "Desk Phone",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1308,14 +1398,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1178.0,
+        "x": 706.0,
         "y": 225.0,
-        "w": 28.0,
+        "w": 60.0,
         "h": 17.0
       },
       "sprite_path": "sprites/office_props_52.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"52\"]",
-      "label": "Stapler",
+      "label": "Keyboard",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1350,14 +1440,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 208.0,
-        "y": 346.0,
-        "w": 34.0,
-        "h": 32.0
+        "x": 1006.0,
+        "y": 202.0,
+        "w": 50.0,
+        "h": 40.0
       },
       "sprite_path": "sprites/office_props_53.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"53\"]",
-      "label": "Binders",
+      "label": "Monitor",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1392,14 +1482,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 256.0,
-        "y": 336.0,
-        "w": 52.0,
-        "h": 42.0
+        "x": 1068.0,
+        "y": 225.0,
+        "w": 60.0,
+        "h": 17.0
       },
       "sprite_path": "sprites/office_props_54.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"54\"]",
-      "label": "Monitor",
+      "label": "Keyboard",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1434,14 +1524,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 320.0,
-        "y": 361.0,
-        "w": 60.0,
+        "x": 1178.0,
+        "y": 225.0,
+        "w": 28.0,
         "h": 17.0
       },
       "sprite_path": "sprites/office_props_55.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"55\"]",
-      "label": "Keyboard",
+      "label": "Stapler",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1476,14 +1566,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 642.0,
-        "y": 356.0,
-        "w": 22.0,
-        "h": 22.0
+        "x": 208.0,
+        "y": 346.0,
+        "w": 34.0,
+        "h": 32.0
       },
       "sprite_path": "sprites/office_props_56.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"56\"]",
-      "label": "Coffee Mug",
+      "label": "Binders",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1518,14 +1608,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 678.0,
-        "y": 346.0,
-        "w": 34.0,
-        "h": 32.0
+        "x": 256.0,
+        "y": 336.0,
+        "w": 52.0,
+        "h": 42.0
       },
       "sprite_path": "sprites/office_props_57.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"57\"]",
-      "label": "Headphones",
+      "label": "Monitor",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1560,14 +1650,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 865.0,
-        "y": 348.0,
-        "w": 44.0,
-        "h": 30.0
+        "x": 320.0,
+        "y": 361.0,
+        "w": 60.0,
+        "h": 17.0
       },
       "sprite_path": "sprites/office_props_58.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"58\"]",
-      "label": "Wi-Fi Router",
+      "label": "Keyboard",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1602,14 +1692,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 926.0,
-        "y": 344.0,
-        "w": 28.0,
-        "h": 34.0
+        "x": 678.0,
+        "y": 346.0,
+        "w": 34.0,
+        "h": 32.0
       },
       "sprite_path": "sprites/office_props_59.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"59\"]",
-      "label": "Plant",
+      "label": "Headphones",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1644,14 +1734,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 970.0,
+        "x": 865.0,
         "y": 348.0,
-        "w": 30.0,
+        "w": 44.0,
         "h": 30.0
       },
       "sprite_path": "sprites/office_props_60.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"60\"]",
-      "label": "Desk Phone",
+      "label": "Wi-Fi Router",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1686,14 +1776,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 66.0,
-        "y": 476.0,
-        "w": 52.0,
-        "h": 42.0
+        "x": 926.0,
+        "y": 344.0,
+        "w": 28.0,
+        "h": 34.0
       },
       "sprite_path": "sprites/office_props_61.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"61\"]",
-      "label": "Monitor",
+      "label": "Plant",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1728,14 +1818,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 128.0,
-        "y": 501.0,
-        "w": 60.0,
-        "h": 17.0
+        "x": 970.0,
+        "y": 348.0,
+        "w": 30.0,
+        "h": 30.0
       },
       "sprite_path": "sprites/office_props_62.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"62\"]",
-      "label": "Keyboard",
+      "label": "Desk Phone",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1770,14 +1860,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 200.0,
-        "y": 496.0,
-        "w": 22.0,
-        "h": 22.0
+        "x": 66.0,
+        "y": 476.0,
+        "w": 52.0,
+        "h": 42.0
       },
       "sprite_path": "sprites/office_props_63.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"63\"]",
-      "label": "Coffee Mug",
+      "label": "Monitor",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1812,14 +1902,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 234.0,
-        "y": 504.0,
-        "w": 24.0,
-        "h": 14.0
+        "x": 128.0,
+        "y": 501.0,
+        "w": 60.0,
+        "h": 17.0
       },
       "sprite_path": "sprites/office_props_64.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"64\"]",
-      "label": "Mouse",
+      "label": "Keyboard",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1854,14 +1944,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 454.0,
-        "y": 482.0,
-        "w": 54.0,
-        "h": 36.0
+        "x": 234.0,
+        "y": 504.0,
+        "w": 24.0,
+        "h": 14.0
       },
       "sprite_path": "sprites/office_props_65.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"65\"]",
-      "label": "Laptop",
+      "label": "Mouse",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1896,14 +1986,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 520.0,
-        "y": 488.0,
-        "w": 30.0,
-        "h": 30.0
+        "x": 454.0,
+        "y": 482.0,
+        "w": 54.0,
+        "h": 36.0
       },
       "sprite_path": "sprites/office_props_66.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"66\"]",
-      "label": "Desk Phone",
+      "label": "Laptop",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1938,14 +2028,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 564.0,
-        "y": 501.0,
+        "x": 520.0,
+        "y": 488.0,
         "w": 30.0,
-        "h": 17.0
+        "h": 30.0
       },
       "sprite_path": "sprites/office_props_67.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"67\"]",
-      "label": "Stapler",
+      "label": "Desk Phone",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -1980,14 +2070,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 608.0,
-        "y": 494.0,
-        "w": 26.0,
-        "h": 24.0
+        "x": 564.0,
+        "y": 501.0,
+        "w": 30.0,
+        "h": 17.0
       },
       "sprite_path": "sprites/office_props_68.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"68\"]",
-      "label": "Sticky Notes",
+      "label": "Stapler",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2022,14 +2112,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 986.0,
-        "y": 476.0,
-        "w": 52.0,
-        "h": 42.0
+        "x": 608.0,
+        "y": 494.0,
+        "w": 26.0,
+        "h": 24.0
       },
       "sprite_path": "sprites/office_props_69.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"69\"]",
-      "label": "Monitor",
+      "label": "Sticky Notes",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2064,14 +2154,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1050.0,
-        "y": 501.0,
-        "w": 60.0,
-        "h": 17.0
+        "x": 986.0,
+        "y": 476.0,
+        "w": 52.0,
+        "h": 42.0
       },
       "sprite_path": "sprites/office_props_70.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"70\"]",
-      "label": "Keyboard",
+      "label": "Monitor",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2106,14 +2196,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1122.0,
-        "y": 476.0,
-        "w": 30.0,
-        "h": 42.0
+        "x": 1050.0,
+        "y": 501.0,
+        "w": 60.0,
+        "h": 17.0
       },
       "sprite_path": "sprites/office_props_71.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"71\"]",
-      "label": "Desk Lamp",
+      "label": "Keyboard",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2148,14 +2238,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1164.0,
-        "y": 491.0,
-        "w": 24.0,
-        "h": 27.0
+        "x": 1122.0,
+        "y": 476.0,
+        "w": 30.0,
+        "h": 42.0
       },
       "sprite_path": "sprites/office_props_72.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"72\"]",
-      "label": "Calculator",
+      "label": "Desk Lamp",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2190,14 +2280,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 224.0,
-        "y": 664.0,
-        "w": 38.0,
-        "h": 28.0
+        "x": 1164.0,
+        "y": 491.0,
+        "w": 24.0,
+        "h": 27.0
       },
       "sprite_path": "sprites/office_props_73.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"73\"]",
-      "label": "Paper Ream",
+      "label": "Calculator",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2232,14 +2322,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 278.0,
-        "y": 652.0,
-        "w": 32.0,
-        "h": 42.0
+        "x": 224.0,
+        "y": 664.0,
+        "w": 38.0,
+        "h": 28.0
       },
       "sprite_path": "sprites/office_props_74.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"74\"]",
-      "label": "Trash Bin",
+      "label": "Paper Ream",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2274,14 +2364,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 444.0,
-        "y": 660.0,
-        "w": 38.0,
-        "h": 34.0
+        "x": 278.0,
+        "y": 652.0,
+        "w": 32.0,
+        "h": 42.0
       },
       "sprite_path": "sprites/office_props_75.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"75\"]",
-      "label": "Supply Box",
+      "label": "Trash Bin",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2316,14 +2406,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 500.0,
-        "y": 652.0,
-        "w": 42.0,
-        "h": 40.0
+        "x": 444.0,
+        "y": 660.0,
+        "w": 38.0,
+        "h": 34.0
       },
       "sprite_path": "sprites/office_props_76.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"76\"]",
-      "label": "Briefcase",
+      "label": "Supply Box",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2358,14 +2448,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 864.0,
-        "y": 656.0,
-        "w": 40.0,
-        "h": 38.0
+        "x": 500.0,
+        "y": 652.0,
+        "w": 42.0,
+        "h": 40.0
       },
       "sprite_path": "sprites/office_props_77.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"77\"]",
-      "label": "Cardboard Box",
+      "label": "Briefcase",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2400,14 +2490,14 @@
       "mapping_id": "office-props",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1094.0,
-        "y": 646.0,
-        "w": 30.0,
-        "h": 48.0
+        "x": 864.0,
+        "y": 656.0,
+        "w": 40.0,
+        "h": 38.0
       },
       "sprite_path": "sprites/office_props_78.png",
       "dom_selector_ref": "svg.office-prop[data-dom-fighter-id=\"78\"]",
-      "label": "Water Jug",
+      "label": "Cardboard Box",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2764,22 +2854,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 731.0,
-        "y": 603.0,
-        "w": 110.0,
+        "x": 967.0,
+        "y": 617.0,
+        "w": 106.0,
         "h": 16.0
       },
       "sprite_path": null,
       "parent_id": 19,
       "sprite_source_id": 19,
       "sprite_uv": {
-        "x": 0.008928572,
-        "y": 0.010869565,
-        "w": 0.9821428,
-        "h": 0.17391305
+        "x": 0.009259259,
+        "y": 0.012820513,
+        "w": 0.98148143,
+        "h": 0.20512821
       },
       "dom_selector_ref": "th[data-dom-parent-id=\"19\"]",
-      "label": "FILES",
+      "label": "COFFEE BAR",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2810,22 +2900,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 731.0,
-        "y": 619.0,
-        "w": 55.0,
-        "h": 24.65625
+        "x": 967.0,
+        "y": 633.0,
+        "w": 53.0,
+        "h": 30.0
       },
       "sprite_path": null,
       "parent_id": 19,
       "sprite_source_id": 19,
       "sprite_uv": {
-        "x": 0.008928572,
-        "y": 0.18478261,
-        "w": 0.49107143,
-        "h": 0.2680027
+        "x": 0.009259259,
+        "y": 0.21794872,
+        "w": 0.49074075,
+        "h": 0.38461536
       },
-      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
-      "label": "Q1-Q2",
+      "dom_selector_ref": "td.brew[data-dom-parent-id=\"19\"]",
+      "label": "BREW",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2856,22 +2946,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 786.0,
-        "y": 619.0,
-        "w": 55.0,
-        "h": 24.65625
+        "x": 1020.0,
+        "y": 633.0,
+        "w": 53.0,
+        "h": 30.0
       },
       "sprite_path": null,
       "parent_id": 19,
       "sprite_source_id": 19,
       "sprite_uv": {
         "x": 0.5,
-        "y": 0.18478261,
-        "w": 0.4910714,
-        "h": 0.2680027
+        "y": 0.21794872,
+        "w": 0.49074072,
+        "h": 0.38461536
       },
       "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
-      "label": "HR",
+      "label": "PODS",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2902,22 +2992,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 731.0,
-        "y": 643.65625,
-        "w": 55.0,
-        "h": 24.65625
+        "x": 967.0,
+        "y": 663.0,
+        "w": 53.0,
+        "h": 30.0
       },
       "sprite_path": null,
       "parent_id": 19,
       "sprite_source_id": 19,
       "sprite_uv": {
-        "x": 0.008928572,
-        "y": 0.4527853,
-        "w": 0.49107143,
-        "h": 0.26800275
+        "x": 0.009259259,
+        "y": 0.6025641,
+        "w": 0.49074075,
+        "h": 0.38461536
       },
       "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
-      "label": "LEGAL",
+      "label": "CUPS",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -2948,68 +3038,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 786.0,
-        "y": 643.65625,
-        "w": 55.0,
-        "h": 24.65625
+        "x": 1020.0,
+        "y": 663.0,
+        "w": 53.0,
+        "h": 30.0
       },
       "sprite_path": null,
       "parent_id": 19,
       "sprite_source_id": 19,
       "sprite_uv": {
         "x": 0.5,
-        "y": 0.4527853,
-        "w": 0.4910714,
-        "h": 0.26800275
+        "y": 0.6025641,
+        "w": 0.49074072,
+        "h": 0.38461536
       },
-      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
-      "label": "TAX",
-      "physics": {
-        "solid": false,
-        "one_way_top": false,
-        "destructible": false,
-        "melee_only": true,
-        "drop_contents_on_break": false,
-        "hp": 9999.0,
-        "max_hp": 9999.0,
-        "mass": 0.85,
-        "detach_on_grab": true,
-        "shatter_on_break": false
-      },
-      "interactions": {
-        "dust_on_land": true,
-        "heavy_hit_shake": 4.0,
-        "heavy_hit_hp_damage": 25.0,
-        "grab_action": "rip_cell",
-        "character_affinity": [],
-        "throw_damage": 18.0,
-        "throw_knockback": 360.0,
-        "throw_spin": true,
-        "smash_fragments": 6,
-        "smash_stun_ms": 200
-      }
-    },
-    {
-      "id": 25,
-      "mapping_id": "table-cells",
-      "role": "projectile_ammo",
-      "rect": {
-        "x": 731.0,
-        "y": 668.3125,
-        "w": 55.0,
-        "h": 24.6875
-      },
-      "sprite_path": null,
-      "parent_id": 19,
-      "sprite_source_id": 19,
-      "sprite_uv": {
-        "x": 0.008928572,
-        "y": 0.72078806,
-        "w": 0.49107143,
-        "h": 0.26834238
-      },
-      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
-      "label": "TAXES",
+      "dom_selector_ref": "td.brew[data-dom-parent-id=\"19\"]",
+      "label": "MILK",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -3040,22 +3084,68 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 786.0,
-        "y": 668.3125,
-        "w": 55.0,
-        "h": 24.6875
+        "x": 731.0,
+        "y": 603.0,
+        "w": 110.0,
+        "h": 16.0
       },
       "sprite_path": null,
-      "parent_id": 19,
-      "sprite_source_id": 19,
+      "parent_id": 25,
+      "sprite_source_id": 25,
       "sprite_uv": {
-        "x": 0.5,
-        "y": 0.72078806,
-        "w": 0.4910714,
-        "h": 0.26834238
+        "x": 0.008928572,
+        "y": 0.010869565,
+        "w": 0.9821428,
+        "h": 0.17391305
       },
-      "dom_selector_ref": "td[data-dom-parent-id=\"19\"]",
-      "label": "W-2",
+      "dom_selector_ref": "th[data-dom-parent-id=\"25\"]",
+      "label": "FILES",
+      "physics": {
+        "solid": false,
+        "one_way_top": false,
+        "destructible": false,
+        "melee_only": true,
+        "drop_contents_on_break": false,
+        "hp": 9999.0,
+        "max_hp": 9999.0,
+        "mass": 0.85,
+        "detach_on_grab": true,
+        "shatter_on_break": false
+      },
+      "interactions": {
+        "dust_on_land": true,
+        "heavy_hit_shake": 4.0,
+        "heavy_hit_hp_damage": 25.0,
+        "grab_action": "rip_cell",
+        "character_affinity": [],
+        "throw_damage": 18.0,
+        "throw_knockback": 360.0,
+        "throw_spin": true,
+        "smash_fragments": 6,
+        "smash_stun_ms": 200
+      }
+    },
+    {
+      "id": 27,
+      "mapping_id": "table-cells",
+      "role": "projectile_ammo",
+      "rect": {
+        "x": 731.0,
+        "y": 619.0,
+        "w": 55.0,
+        "h": 24.65625
+      },
+      "sprite_path": null,
+      "parent_id": 25,
+      "sprite_source_id": 25,
+      "sprite_uv": {
+        "x": 0.008928572,
+        "y": 0.18478261,
+        "w": 0.49107143,
+        "h": 0.2680027
+      },
+      "dom_selector_ref": "td[data-dom-parent-id=\"25\"]",
+      "label": "Q1-Q2",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -3086,22 +3176,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 967.0,
-        "y": 617.0,
-        "w": 106.0,
-        "h": 16.0
+        "x": 786.0,
+        "y": 619.0,
+        "w": 55.0,
+        "h": 24.65625
       },
       "sprite_path": null,
-      "parent_id": 27,
-      "sprite_source_id": 27,
+      "parent_id": 25,
+      "sprite_source_id": 25,
       "sprite_uv": {
-        "x": 0.009259259,
-        "y": 0.012820513,
-        "w": 0.98148143,
-        "h": 0.20512821
+        "x": 0.5,
+        "y": 0.18478261,
+        "w": 0.4910714,
+        "h": 0.2680027
       },
-      "dom_selector_ref": "th[data-dom-parent-id=\"27\"]",
-      "label": "COFFEE BAR",
+      "dom_selector_ref": "td[data-dom-parent-id=\"25\"]",
+      "label": "HR",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -3132,22 +3222,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 967.0,
-        "y": 633.0,
-        "w": 53.0,
-        "h": 30.0
+        "x": 731.0,
+        "y": 643.65625,
+        "w": 55.0,
+        "h": 24.65625
       },
       "sprite_path": null,
-      "parent_id": 27,
-      "sprite_source_id": 27,
+      "parent_id": 25,
+      "sprite_source_id": 25,
       "sprite_uv": {
-        "x": 0.009259259,
-        "y": 0.21794872,
-        "w": 0.49074075,
-        "h": 0.38461536
+        "x": 0.008928572,
+        "y": 0.4527853,
+        "w": 0.49107143,
+        "h": 0.26800275
       },
-      "dom_selector_ref": "td.brew[data-dom-parent-id=\"27\"]",
-      "label": "BREW",
+      "dom_selector_ref": "td[data-dom-parent-id=\"25\"]",
+      "label": "LEGAL",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -3178,22 +3268,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1020.0,
-        "y": 633.0,
-        "w": 53.0,
-        "h": 30.0
+        "x": 786.0,
+        "y": 643.65625,
+        "w": 55.0,
+        "h": 24.65625
       },
       "sprite_path": null,
-      "parent_id": 27,
-      "sprite_source_id": 27,
+      "parent_id": 25,
+      "sprite_source_id": 25,
       "sprite_uv": {
         "x": 0.5,
-        "y": 0.21794872,
-        "w": 0.49074072,
-        "h": 0.38461536
+        "y": 0.4527853,
+        "w": 0.4910714,
+        "h": 0.26800275
       },
-      "dom_selector_ref": "td[data-dom-parent-id=\"27\"]",
-      "label": "PODS",
+      "dom_selector_ref": "td[data-dom-parent-id=\"25\"]",
+      "label": "TAX",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -3224,22 +3314,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 967.0,
-        "y": 663.0,
-        "w": 53.0,
-        "h": 30.0
+        "x": 731.0,
+        "y": 668.3125,
+        "w": 55.0,
+        "h": 24.6875
       },
       "sprite_path": null,
-      "parent_id": 27,
-      "sprite_source_id": 27,
+      "parent_id": 25,
+      "sprite_source_id": 25,
       "sprite_uv": {
-        "x": 0.009259259,
-        "y": 0.6025641,
-        "w": 0.49074075,
-        "h": 0.38461536
+        "x": 0.008928572,
+        "y": 0.72078806,
+        "w": 0.49107143,
+        "h": 0.26834238
       },
-      "dom_selector_ref": "td[data-dom-parent-id=\"27\"]",
-      "label": "CUPS",
+      "dom_selector_ref": "td[data-dom-parent-id=\"25\"]",
+      "label": "TAXES",
       "physics": {
         "solid": false,
         "one_way_top": false,
@@ -3270,22 +3360,22 @@
       "mapping_id": "table-cells",
       "role": "projectile_ammo",
       "rect": {
-        "x": 1020.0,
-        "y": 663.0,
-        "w": 53.0,
-        "h": 30.0
+        "x": 786.0,
+        "y": 668.3125,
+        "w": 55.0,
+        "h": 24.6875
       },
       "sprite_path": null,
-      "parent_id": 27,
-      "sprite_source_id": 27,
+      "parent_id": 25,
+      "sprite_source_id": 25,
       "sprite_uv": {
         "x": 0.5,
-        "y": 0.6025641,
-        "w": 0.49074072,
-        "h": 0.38461536
+        "y": 0.72078806,
+        "w": 0.4910714,
+        "h": 0.26834238
       },
-      "dom_selector_ref": "td.brew[data-dom-parent-id=\"27\"]",
-      "label": "MILK",
+      "dom_selector_ref": "td[data-dom-parent-id=\"25\"]",
+      "label": "W-2",
       "physics": {
         "solid": false,
         "one_way_top": false,

@@ -1,4 +1,4 @@
-use crate::config::{ElementMapping, InteractionRules, ObjectRole, PhysicsRule};
+use crate::config::{ElementMapping, InteractionRules, ObjectEffect, ObjectRole, PhysicsRule};
 use crate::math::Rect;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +61,8 @@ pub struct ObjectInteractions {
     pub throw_spin: bool,
     pub smash_fragments: u32,
     pub smash_stun_ms: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<ObjectEffect>,
 }
 
 impl From<&InteractionRules> for ObjectInteractions {
@@ -102,6 +104,7 @@ impl From<&InteractionRules> for ObjectInteractions {
             throw_spin,
             smash_fragments,
             smash_stun_ms,
+            effect: rules.effect.clone(),
         }
     }
 }
@@ -198,6 +201,7 @@ impl ArenaObject {
                 throw_spin: true,
                 smash_fragments: 6,
                 smash_stun_ms: 200,
+                effect: None,
             },
         }
     }

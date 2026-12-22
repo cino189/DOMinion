@@ -1371,7 +1371,7 @@ mod tests {
         let (manifest, added) = populate_stage("office_arena");
         assert_eq!(added, 0, "captured cells must not be duplicated");
         let normalized = manifest.normalized_for_gameplay();
-        for (table, cells) in [(11, 7), (19, 7), (27, 5)] {
+        for (table, cells) in [(11, 7), (19, 5), (25, 7)] {
             assert_eq!(child_count(&normalized, table), cells, "table #{table}");
         }
     }
