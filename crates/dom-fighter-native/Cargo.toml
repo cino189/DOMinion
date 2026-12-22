@@ -14,9 +14,9 @@ path = "src/main.rs"
 [dependencies]
 anyhow = { workspace = true }
 clap = { workspace = true }
-dom-fighter-capture = { path = "../dom-fighter-capture" }
-dom-fighter-core = { path = "../dom-fighter-core" }
-gilrs = "0.11.2"
+dom-fighter-capture = { workspace = true }
+dom-fighter-core = { workspace = true }
+gilrs = { workspace = true }
 image = { workspace = true }
 macroquad = { workspace = true }
 serde = { workspace = true }
