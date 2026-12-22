@@ -146,7 +146,7 @@ What differs from the plan below:
 - **Cross-compile / CI check:** Add a `windows-latest` build/test job (or `cargo check --target x86_64-pc-windows-msvc` / `x86_64-pc-windows-gnu`) so Windows regressions are caught early.
 
 ### Capture CLI (`dom-fighter-capture/src/browser.rs`)
-Unrelated to `egui` vs `macroquad`, but currently **blocks Windows**:
-- `default_persistent_profile_dir` reads `env::var_os("HOME")` and bails if unset. On Windows, fall back to `LOCALAPPDATA` (e.g. `%LOCALAPPDATA%\dom-fighter\chrome-profile`) or `USERPROFILE`.
-- `discover_browser` only searches Unix names on `PATH` and Flatpak. On Windows, also check `.exe` names and standard install locations under `ProgramFiles`, `ProgramFiles(x86)`, and `LOCALAPPDATA` (Chrome, Edge, Brave).
+Implemented, but not yet run on a Windows machine:
+- `default_persistent_profile_dir` uses `%LOCALAPPDATA%\dom-fighter\chrome-profile`, falling back to `%USERPROFILE%\AppData\Local`.
+- `discover_browser` checks the standard install locations under `ProgramFiles`, `ProgramFiles(x86)`, and `LOCALAPPDATA` (Chrome, Chromium, Brave, Edge), then `.exe` names on `PATH`.
 

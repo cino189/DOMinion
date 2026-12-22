@@ -5,7 +5,7 @@
 ## Architecture
 
 - **`crates/dom-fighter-core`**: Pure Rust, deterministic `60 Hz` combat & prop physics engine (`wasm32-unknown-unknown` and native compatible). Includes declarative JSON mapping config parser, 6-frame input buffer, one-way platform physics, all 6 department archetypes (**Engineering, Finance, Sales, HR/Legal, Corporate, Marketing**), and rule-based AI.
-- **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs), and **live tab attachment** (`--cdp-url`), including native & Flatpak Chrome discovery.
+- **`crates/dom-fighter-capture`**: Thin CDP snapshot CLI supporting **headless capture**, **interactive browser login** (with persistent profile for authenticated SPAs), and **live tab attachment** (`--cdp-url`), including Chrome/Chromium/Brave/Edge discovery on Linux (native & Flatpak) and Windows.
 - **`crates/dom-fighter-native`**: Native 2D arcade runner (`dom-fighter` binary) with sprite-cropped UI platforms/projectiles, rotating thrown DOM elements, debug hitbox viewer, local 2-4 player (split keyboard + controllers) and 1P vs CPU modes, and SF2-style HUD.
 
 ---
