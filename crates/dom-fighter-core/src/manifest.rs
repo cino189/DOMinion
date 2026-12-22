@@ -1,6 +1,7 @@
 use crate::config::{ElementMapping, InteractionRules, ObjectEffect, ObjectRole, PhysicsRule};
 use crate::math::Rect;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -379,6 +380,8 @@ impl StageManifest {
             }
         }
 
+        self.inherit_parent_effects();
+
         let eff_floor = self
             .floor_y
             .clamp(self.viewport_height * 0.45, self.viewport_height - 16.0);
@@ -418,6 +421,30 @@ impl StageManifest {
         }
 
         self
+    }
+
+    /// Gives objects without an effect of their own the effect of their nearest ancestor that has
+    /// one, so e.g. the pieces of an exploding copier explode too.
+    fn inherit_parent_effects(&mut self) {
+        let by_id: HashMap<u32, (Option<u32>, Option<ObjectEffect>)> = self
+            .objects
+            .iter()
+            .map(|o| (o.id, (o.parent_id, o.interactions.effect.clone())))
+            .collect();
+        for obj in &mut self.objects {
+            let mut parent = obj.parent_id;
+            // Bounded, in case a malformed manifest has a parent cycle.
+            for _ in 0..by_id.len() {
+                if obj.interactions.effect.is_some() {
+                    break;
+                }
+                let Some((next, effect)) = parent.and_then(|id| by_id.get(&id)) else {
+                    break;
+                };
+                obj.interactions.effect = effect.clone();
+                parent = *next;
+            }
+        }
     }
 
     /// Ensures every destructible container (`table`, `[role='grid']`, etc.) with

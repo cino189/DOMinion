@@ -22,6 +22,8 @@ const DEPLOY_DAMAGE_MULT: f32 = 0.65;
 const CONTAINER_MAX_HELD_SIZE: Vec2 = Vec2::new(200.0, 140.0);
 /// Marketing's "Limited Time Offer" puts up this many pop-up ads.
 const AD_POPUP_COUNT: usize = 3;
+/// Most props an explosion knocks loose from the page.
+const EXPLOSION_MAX_DISLODGED: usize = 6;
 /// Light hits a pop-up takes before it shatters (a heavy hit counts double; its [X] closes it).
 const AD_POPUP_HP: u8 = 2;
 /// Side of the square [X] close button in a pop-up's top-right corner.
@@ -885,7 +887,7 @@ impl MatchState {
 
         // 3. Apply Box2D rigid-body impacts only against non-melee-only HazardProps
         for &(table_id, impact_dmg) in &events.table_impacts {
-            self.damage_single_arena_object(table_id, impact_dmg, false);
+            self.damage_single_arena_object(table_id, impact_dmg, false, None);
         }
 
         events
@@ -1041,6 +1043,7 @@ impl MatchState {
                     self.fighters[slot].vel.x *= 0.75;
                 }
                 self.fighters[slot].status = if frames_left <= 1 {
+                    self.fighters[slot].combo_hits_taken = 0;
                     FighterStatus::Idle
                 } else {
                     FighterStatus::Frozen {
@@ -1381,7 +1384,7 @@ impl MatchState {
                 self.spawn_callout(head, "FORENSIC AUDIT!", [245, 215, 95, 255]);
                 let audit_zone = Rect::new(pos.x - 115.0, pos.y - 115.0, 230.0, 140.0);
                 self.dislodge_props_in_rect(audit_zone, pos, 3);
-                self.damage_arena_objects_in_rect(audit_zone, 45.0, true);
+                self.damage_arena_objects_in_rect(audit_zone, 45.0, true, slot);
                 self.physics.apply_radial_blast(pos, 155.0, 3.2);
             }
             (Department::Finance, MoveKind::Heavy) => {
@@ -1390,7 +1393,7 @@ impl MatchState {
                 self.spawn_callout(head, "Q4 AUDIT SLAM!", [110, 255, 160, 255]);
                 let slam_zone = Rect::new(pos.x - 160.0, pos.y - 130.0, 320.0, 160.0);
                 self.dislodge_props_in_rect(slam_zone.expand(45.0), pos, 3);
-                self.damage_arena_objects_in_rect(slam_zone, 40.0, true);
+                self.damage_arena_objects_in_rect(slam_zone, 40.0, true, slot);
                 self.physics.apply_radial_blast(pos, 210.0, 4.0);
             }
             _ => {}
@@ -1891,9 +1894,9 @@ impl MatchState {
         };
         // Smash whatever they crashed onto (a table used as a platform) and anything around it.
         if let Some(stand_id) = standing_on {
-            self.damage_single_arena_object(stand_id, 40.0 + dmg * 0.8, true);
+            self.damage_single_arena_object(stand_id, 40.0 + dmg * 0.8, true, Some(thrower));
         }
-        self.damage_arena_objects_in_rect(body.expand(40.0), 30.0 + dmg * 0.3, true);
+        self.damage_arena_objects_in_rect(body.expand(40.0), 30.0 + dmg * 0.3, true, thrower);
         self.dislodge_props_in_rect(body.expand(70.0), crash_pt, 3);
         self.physics.apply_radial_blast(crash_pt, 170.0, 3.5);
 
@@ -2258,8 +2261,14 @@ impl MatchState {
         let max_x = (self.manifest.viewport_width - half_w - 16.0).max(min_x + 40.0);
         self.fighters[slot].pos.x = self.fighters[slot].pos.x.clamp(min_x, max_x);
 
-        let min_y = (stats.height * 0.55).min(48.0);
+        let mut min_y = (stats.height * 0.55).min(48.0);
+        if self.fighters[slot].invert_gravity_frames > 0 {
+            // Floating fighters stay fully in view, unless they had already jumped higher.
+            min_y = min_y.max((stats.height + 8.0).min(prev_y));
+        }
+        let mut at_ceiling = false;
         if self.fighters[slot].pos.y < min_y {
+            at_ceiling = true;
             self.fighters[slot].pos.y = min_y;
             if self.fighters[slot].vel.y < 0.0 {
                 self.fighters[slot].vel.y = 0.0;
@@ -2271,7 +2280,10 @@ impl MatchState {
         let fx = self.fighters[slot].pos.x;
         let mut landed_on: Option<(u32, f32, bool)> = None;
 
-        if self.fighters[slot].vel.y >= 0.0 && self.fighters[slot].drop_through_frames == 0 {
+        if self.fighters[slot].vel.y >= 0.0
+            && self.fighters[slot].drop_through_frames == 0
+            && !at_ceiling
+        {
             for obj in &self.objects {
                 if !obj.intact || obj.dislodged || obj.locked_in_parent || !obj.data.physics.solid {
                     continue;
@@ -2465,6 +2477,7 @@ impl MatchState {
                             swat_rect,
                             hb.damage * mult,
                             enforce_heavy_floor,
+                            slot,
                         ) > 0
                             && is_bat
                         {
@@ -2532,7 +2545,7 @@ impl MatchState {
                             eff,
                             defender,
                             Some(attacker),
-                            first_hurt.center(),
+                            self.fighters[attacker].body_rect().center(),
                         );
                     }
                 }
@@ -2738,7 +2751,12 @@ impl MatchState {
                             .map(|o| o.data.physics.melee_only)
                             .unwrap_or(true);
                         if !is_melee_only && proj.bounce_cooldown == 0 {
-                            self.damage_single_arena_object(table_id, proj.damage * 0.65, false);
+                            self.damage_single_arena_object(
+                                table_id,
+                                proj.damage * 0.65,
+                                false,
+                                Some(proj.owner_slot as usize),
+                            );
                             self.spawn_sparks(proj.pos, ParticleKind::HitSpark, 7);
                             if proj.bounces == 0 {
                                 proj.bounces = 1;
@@ -2853,27 +2871,25 @@ impl MatchState {
                 );
                 if landed {
                     self.spawn_impact_callout(proj.pos, &impact);
-                    if let Some(eff) = self.object_effect(object_id).filter(|e| e.on_throw) {
-                        if eff.kind == ObjectEffectKind::Explode {
-                            self.trigger_object_effect_aoe(
-                                &eff,
-                                proj.pos,
-                                Some(attacker_slot),
-                                Some(enemy_slot),
-                            );
-                        } else {
-                            self.apply_object_effect_to_fighter(
-                                &eff,
-                                enemy_slot,
-                                Some(attacker_slot),
-                                proj.pos,
-                            );
-                        }
+                }
+                if let Some(eff) = self.object_effect(object_id).filter(|e| e.on_throw) {
+                    if landed {
+                        self.apply_object_effect_to_fighter(
+                            &eff,
+                            enemy_slot,
+                            Some(attacker_slot),
+                            proj.pos,
+                        );
                     }
-                } else if let Some(eff) = self.object_effect(object_id).filter(|e| e.on_throw)
-                    && eff.kind == ObjectEffectKind::Explode
-                {
-                    self.trigger_object_effect_aoe(&eff, proj.pos, Some(attacker_slot), None);
+                    // The blast also catches bystanders; whoever blocked the prop is spared.
+                    if eff.kind == ObjectEffectKind::Explode {
+                        self.trigger_object_effect_aoe(
+                            &eff,
+                            proj.pos,
+                            Some(attacker_slot),
+                            Some(enemy_slot),
+                        );
+                    }
                 }
                 self.physics.remove_thrown_prop(proj.uid);
                 self.spawn_uv_shatter(
@@ -2977,7 +2993,14 @@ impl MatchState {
         count
     }
 
-    fn damage_single_arena_object(&mut self, object_id: u32, damage: f32, is_melee: bool) {
+    /// `smasher` is the fighter responsible, if any: the object's effect spares them.
+    fn damage_single_arena_object(
+        &mut self,
+        object_id: u32,
+        damage: f32,
+        is_melee: bool,
+        smasher: Option<usize>,
+    ) {
         let mut broken: Option<(u32, Rect, usize, bool)> = None;
         if let Some(obj) = self
             .objects
@@ -3006,15 +3029,18 @@ impl MatchState {
             }
         }
         if let Some((oid, rect, count, drop_contents)) = broken {
-            self.handle_broken_arena_object(oid, rect, count, drop_contents);
+            self.handle_broken_arena_object(oid, rect, count, drop_contents, smasher);
         }
     }
 
+    /// Damages every object in `zone` on behalf of fighter `smasher`, who is spared by the
+    /// effects of whatever breaks.
     fn damage_arena_objects_in_rect(
         &mut self,
         zone: Rect,
         damage: f32,
         enforce_heavy_floor: bool,
+        smasher: usize,
     ) -> usize {
         let mut damaged_destructibles = 0usize;
         let mut broken_props: Vec<(u32, Rect, usize, bool)> = Vec::new();
@@ -3055,7 +3081,7 @@ impl MatchState {
             self.screen_shake = self.screen_shake.max(max_shake);
         }
         for (obj_id, rect, count, drop_contents) in broken_props {
-            self.handle_broken_arena_object(obj_id, rect, count, drop_contents);
+            self.handle_broken_arena_object(obj_id, rect, count, drop_contents, Some(smasher));
         }
 
         damaged_destructibles
@@ -3067,6 +3093,7 @@ impl MatchState {
         rect: Rect,
         smash_fragments: usize,
         drop_contents: bool,
+        smasher: Option<usize>,
     ) {
         let center = rect.center();
         self.physics.remove_static_object(obj_id);
@@ -3099,7 +3126,7 @@ impl MatchState {
         }
 
         if let Some(eff) = self.object_effect(obj_id).filter(|e| e.on_smash) {
-            self.trigger_object_effect_aoe(&eff, center, None, None);
+            self.trigger_object_effect_aoe(&eff, center, smasher, None);
         }
     }
 
@@ -3110,12 +3137,14 @@ impl MatchState {
             .and_then(|o| o.data.interactions.effect.clone())
     }
 
+    /// Applies `effect` to `target`. `origin` is where it came from: explosions launch the
+    /// target away from it.
     fn apply_object_effect_to_fighter(
         &mut self,
         effect: &ObjectEffect,
         target: usize,
         attacker: Option<usize>,
-        at: Vec2,
+        origin: Vec2,
     ) {
         if self.fighters[target].hp <= 0.0
             || matches!(
@@ -3125,11 +3154,12 @@ impl MatchState {
         {
             return;
         }
+        let at = self.fighters[target].body_rect().center();
         let frames = effect.effective_duration_frames().max(1);
         match effect.kind {
             ObjectEffectKind::Explode => {
                 let dmg = effect.effective_damage();
-                let dir = if self.fighters[target].pos.x >= at.x {
+                let dir = if self.fighters[target].pos.x >= origin.x {
                     1.0
                 } else {
                     -1.0
@@ -3182,6 +3212,8 @@ impl MatchState {
         }
     }
 
+    /// Applies `effect` to every fighter near `origin` except `exclude_owner` (who caused it) and
+    /// `already_hit`. Knocked-down fighters can't be hit, as with any other attack.
     fn trigger_object_effect_aoe(
         &mut self,
         effect: &ObjectEffect,
@@ -3195,6 +3227,13 @@ impl MatchState {
             self.screen_shake = self.screen_shake.max(12.0);
             self.spawn_sparks(origin, ParticleKind::HitSpark, 22);
             self.spawn_dust(origin, 10);
+            let zone = Rect::new(
+                origin.x - radius,
+                origin.y - radius,
+                radius * 2.0,
+                radius * 2.0,
+            );
+            self.dislodge_props_in_rect(zone, origin, EXPLOSION_MAX_DISLODGED);
             self.physics.apply_radial_blast(origin, radius, 8.5);
             self.spawn_callout(origin, "BOOM!", [255, 120, 40, 255]);
         }
@@ -3203,13 +3242,13 @@ impl MatchState {
                 if exclude_owner == Some(slot) || already_hit == Some(slot) {
                     return false;
                 }
-                let center = self.fighters[slot].body_rect().center();
-                (center - origin).length_sq() <= radius_sq
+                self.fighters[slot]
+                    .hurtbox()
+                    .is_some_and(|h| (h.rect.center() - origin).length_sq() <= radius_sq)
             })
             .collect();
         for slot in targets {
-            let at = self.fighters[slot].body_rect().center();
-            self.apply_object_effect_to_fighter(effect, slot, exclude_owner, at);
+            self.apply_object_effect_to_fighter(effect, slot, exclude_owner, origin);
         }
     }
 
@@ -3351,6 +3390,7 @@ impl MatchState {
                 f.status = FighterStatus::Ko;
                 f.thrown_by = None;
                 f.confused_frames = 0;
+                f.clear_object_effects();
                 newly_out.push(slot);
             }
         }
@@ -3391,6 +3431,11 @@ impl MatchState {
             banner,
             [255, 85, 85, 255],
         );
+
+        // Effect timers don't run once the round is over, so end the effects here.
+        for f in &mut self.fighters {
+            f.clear_object_effects();
+        }
 
         self.phase = RoundPhase::RoundOver {
             winner_slot,
@@ -3851,5 +3896,220 @@ mod thrown_impact_tests {
         let p = card(Vec2::new(f32::NAN, f32::INFINITY), 450.0);
         let i = hit(&p, SQUARE, false, Facing::Left);
         assert!(i.damage.is_finite() && i.knockback.is_finite());
+    }
+}
+
+#[cfg(test)]
+mod object_effect_tests {
+    use super::*;
+
+    const COPIER: u32 = 11;
+
+    /// A two-fighter match on the bundled office stage, whose copier (#11) explodes.
+    fn office() -> MatchState {
+        let json = include_str!("../../../stages/office_arena/manifest.json");
+        let manifest: StageManifest = serde_json::from_str(json).expect("valid stage");
+        let mut s = MatchState::new(
+            manifest,
+            Department::Engineering,
+            Department::Finance,
+            false,
+        );
+        s.phase = RoundPhase::Fighting;
+        s
+    }
+
+    fn effect(kind: ObjectEffectKind) -> ObjectEffect {
+        ObjectEffect {
+            kind,
+            duration_secs: Some(0.5),
+            radius: Some(155.0),
+            damage: Some(48.0),
+            on_smash: true,
+            on_throw: true,
+            on_melee_hit: true,
+        }
+    }
+
+    fn center_of(s: &MatchState, id: u32) -> Vec2 {
+        let obj = s.objects.iter().find(|o| o.data.id == id);
+        obj.expect("object").data.rect.center()
+    }
+
+    fn idle(s: &mut MatchState, frames: usize) {
+        for _ in 0..frames {
+            s.tick(RawInput::default(), RawInput::default());
+        }
+    }
+
+    #[test]
+    fn explosions_launch_away_from_the_blast() {
+        for side in [-1.0, 1.0] {
+            let mut s = office();
+            let c = center_of(&s, COPIER);
+            s.fighters[0].pos = Vec2::new(c.x + side * 60.0, s.effective_floor_y());
+            let e = effect(ObjectEffectKind::Explode);
+            s.trigger_object_effect_aoe(&e, c, None, None);
+            assert_eq!(s.fighters[0].vel.x.signum(), side);
+            // Already on the ground: a second blast can't hit them.
+            let hp = s.fighters[0].hp;
+            s.trigger_object_effect_aoe(&e, c, None, None);
+            assert_eq!(s.fighters[0].hp, hp);
+        }
+    }
+
+    #[test]
+    fn explosions_dislodge_nearby_props() {
+        let mut s = office();
+        let c = center_of(&s, COPIER);
+        s.trigger_object_effect_aoe(&effect(ObjectEffectKind::Explode), c, None, None);
+        assert!(s.objects.iter().any(|o| o.dislodged));
+    }
+
+    #[test]
+    fn smashing_the_copier_spares_the_smasher_only() {
+        let mut s = office();
+        let c = center_of(&s, COPIER);
+        let floor_y = s.effective_floor_y();
+        s.fighters[0].pos = Vec2::new(c.x - 60.0, floor_y);
+        s.fighters[0].facing = Facing::Right;
+        // In the blast, but out of reach of the punches.
+        s.fighters[1].pos = Vec2::new(c.x + 130.0, floor_y);
+        let hp = [s.fighters[0].hp, s.fighters[1].hp];
+        let intact = |s: &MatchState| s.objects.iter().any(|o| o.data.id == COPIER && o.intact);
+        for i in 0..900 {
+            if !intact(&s) {
+                break;
+            }
+            let input = RawInput {
+                heavy: i % 45 == 0,
+                ..Default::default()
+            };
+            s.tick(input, RawInput::default());
+        }
+        assert!(!intact(&s), "the copier should break");
+        assert_eq!(s.fighters[0].hp, hp[0]);
+        assert!(s.fighters[1].hp <= hp[1] - 48.0);
+    }
+
+    /// Throws the copier at fighter 1 and returns the damage it took. `block` holds back.
+    fn throw_copier(explodes: bool, block: bool) -> f32 {
+        let mut s = office();
+        let floor_y = s.effective_floor_y();
+        s.fighters[0].pos = Vec2::new(300.0, floor_y);
+        s.fighters[1].pos = Vec2::new(480.0, floor_y);
+        if !explodes {
+            let obj = s.objects.iter_mut().find(|o| o.data.id == COPIER);
+            obj.expect("copier").data.interactions.effect = None;
+        }
+        let hp = s.fighters[1].hp;
+        let (pos, vel) = (Vec2::new(420.0, floor_y - 65.0), Vec2::new(650.0, 0.0));
+        let size = Vec2::new(80.0, 80.0);
+        s.physics
+            .spawn_thrown_prop(9999, pos, vel, size, 0.0, 0.0, 0.1, 1.0, false);
+        s.projectiles.push(Projectile {
+            uid: 9999,
+            owner_slot: 0,
+            pos,
+            vel,
+            size,
+            damage: 50.0,
+            knockback: 300.0,
+            rotation: 0.0,
+            spin_speed: 0.0,
+            ttl_frames: 175,
+            gravity_scale: 0.1,
+            bounces: 0,
+            bounce_cooldown: 0,
+            visual: ProjectileVisual::UiProp {
+                object_id: COPIER,
+                sprite_path: None,
+                visual_size: size,
+                is_spear: false,
+                heavy_knockdown: true,
+                container: false,
+            },
+        });
+        for _ in 0..30 {
+            let input = RawInput {
+                right: block,
+                ..Default::default()
+            };
+            s.tick(RawInput::default(), input);
+            if s.projectiles.is_empty() {
+                let status = &s.fighters[1].status;
+                let blocked = matches!(status, FighterStatus::Blockstun { .. });
+                assert_eq!(blocked, block, "{status:?}");
+                return hp - s.fighters[1].hp;
+            }
+        }
+        panic!("the copier never connected");
+    }
+
+    #[test]
+    fn thrown_explosive_blasts_its_target_unless_blocked() {
+        assert!((throw_copier(true, false) - throw_copier(false, false) - 48.0).abs() < 0.01);
+        assert_eq!(throw_copier(true, true), throw_copier(false, true));
+    }
+
+    #[test]
+    fn effects_end_with_the_round() {
+        let mut s = office();
+        s.fighters[0].rounds_won = 1;
+        s.fighters[0].invert_gravity_frames = 600;
+        s.fighters[0].burn_frames = 600;
+        idle(&mut s, 60);
+        assert!(s.fighters[0].pos.y < s.effective_floor_y());
+        s.fighters[1].hp = 0.0;
+        idle(&mut s, 200);
+        assert_eq!(s.phase, RoundPhase::MatchOver { winner_slot: 0 });
+        assert_eq!(s.fighters[0].burn_frames, 0);
+        assert!(s.fighters[0].grounded);
+    }
+
+    #[test]
+    fn floating_fighters_stay_on_screen() {
+        let mut s = office();
+        s.fighters[0].invert_gravity_frames = 300;
+        for _ in 0..290 {
+            idle(&mut s, 1);
+            assert!(s.fighters[0].body_rect().y >= 0.0);
+            assert!(!s.fighters[0].grounded);
+        }
+    }
+
+    #[test]
+    fn thawing_ends_the_combo() {
+        let mut s = office();
+        s.fighters[1].combo_hits_taken = 1;
+        let e = effect(ObjectEffectKind::Freeze);
+        s.apply_object_effect_to_fighter(&e, 1, Some(0), Vec2::ZERO);
+        idle(&mut s, 40);
+        assert_eq!(s.fighters[1].status, FighterStatus::Idle);
+        assert_eq!(s.fighters[1].combo_hits_taken, 0);
+    }
+
+    #[test]
+    fn contents_inherit_their_containers_effect() {
+        let s = office();
+        let mut inherited = 0;
+        for o in s.objects.iter().filter(|o| o.data.parent_id.is_some()) {
+            let parent = o.data.parent_id.unwrap();
+            assert!(s.object_effect(parent).is_some());
+            assert_eq!(s.object_effect(o.data.id), s.object_effect(parent));
+            inherited += 1;
+        }
+        assert!(inherited > 0);
+
+        // A child's own effect wins over its parent's.
+        let mut m = s.manifest.clone();
+        let own = Some(effect(ObjectEffectKind::Freeze));
+        let child = m.objects.iter_mut().find(|o| o.parent_id == Some(COPIER));
+        let child = child.expect("copier contents");
+        child.interactions.effect = own.clone();
+        let id = child.id;
+        let m = m.normalized_for_gameplay();
+        let child = m.objects.iter().find(|o| o.id == id).unwrap();
+        assert_eq!(child.interactions.effect, own);
     }
 }

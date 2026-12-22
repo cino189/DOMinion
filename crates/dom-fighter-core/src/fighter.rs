@@ -690,14 +690,22 @@ impl FighterState {
         self.held_prop = None;
         self.combo_hits_taken = 0;
         self.confused_frames = 0;
+        self.clear_object_effects();
+        self.thrown_by = None;
+        self.thrown_damage = 0.0;
+    }
+
+    /// Ends every effect picked up from arena objects.
+    pub fn clear_object_effects(&mut self) {
         self.burn_frames = 0;
         self.burn_dps = 0.0;
         self.poison_frames = 0;
         self.poison_dps = 0.0;
         self.slow_frames = 0;
         self.invert_gravity_frames = 0;
-        self.thrown_by = None;
-        self.thrown_damage = 0.0;
+        if matches!(self.status, FighterStatus::Frozen { .. }) {
+            self.status = FighterStatus::Idle;
+        }
     }
 
     pub fn held_prop_id(&self) -> Option<u32> {
