@@ -8,12 +8,12 @@ use anyhow::{anyhow, Context, Result};
 use dom_fighter_core::fighter::{
     Department, Facing, FighterState, FighterStatus, Pose, VARIANT_COUNT,
 };
-use egui::{
-    Color32, Context as EguiContext, Mesh, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
-};
+use image::RgbaImage;
+use macroquad::prelude::{vec2, Rect, Texture2D, Vec2};
 use serde::Deserialize;
 use std::collections::HashMap;
 
+use crate::draw::{rgb, textured_rect, upload_texture, RectExt, WHITE};
 use crate::render::StageTransform;
 
 const MANIFEST_JSON: &str = include_str!("../../../assets/sprites/manifest.json");
@@ -89,8 +89,15 @@ struct Animation {
     looping: bool,
 }
 
+/// One decoded atlas, not yet uploaded to the GPU.
+struct DecodedAtlas {
+    key: (Department, u8),
+    image: RgbaImage,
+    animations: HashMap<Pose, Animation>,
+}
+
 struct DepartmentSprites {
-    texture: TextureHandle,
+    texture: Texture2D,
     animations: HashMap<Pose, Animation>,
 }
 
@@ -127,10 +134,80 @@ const ALL_POSES: [Pose; 8] = [
     Pose::Ko,
 ];
 
+/// Decodes one character's atlas and resolves the frames of every pose.
+fn decode_atlas(manifest: &Manifest, ch: &Character) -> Result<DecodedAtlas> {
+    let dept = Department::from_slug(&ch.department)
+        .ok_or_else(|| anyhow!("unknown department '{}'", ch.department))?;
+    if ch.variant == 0 || ch.variant > VARIANT_COUNT {
+        return Err(anyhow!("variant {} is out of range 1..={VARIANT_COUNT}", ch.variant));
+    }
+    let variant = ch.variant - 1;
+    let bytes = embedded_atlas(&ch.file)
+        .ok_or_else(|| anyhow!("atlas '{}' is not embedded", ch.file))?;
+    let rgba = image::load_from_memory(bytes)
+        .with_context(|| format!("decoding {}", ch.file))?
+        .into_rgba8();
+    let (w, h) = (rgba.width() as f32, rgba.height() as f32);
+    if w <= 0.0 || h <= 0.0 {
+        return Err(anyhow!("atlas '{}' is empty", ch.file));
+    }
+    if (w, h) != (ch.atlas_size_px[0], ch.atlas_size_px[1]) {
+        eprintln!(
+            "fighter sprites: {} is {w}x{h}, manifest says {:?}; using the real size",
+            ch.file, ch.atlas_size_px
+        );
+    }
+
+    let frame_uv: HashMap<&str, Rect> = ch
+        .frames
+        .iter()
+        .map(|fr| {
+            let [x, y, cw, chh] = fr.cell_rect_px;
+            let uv = Rect::from_min_max(
+                vec2(x / w, y / h),
+                vec2((x + cw) / w, (y + chh) / h),
+            );
+            (fr.name.as_str(), uv)
+        })
+        .collect();
+
+    let mut animations = HashMap::new();
+    for pose in ALL_POSES {
+        let Some(anim) = manifest.pose_animations.get(pose_key(pose)) else {
+            continue;
+        };
+        let uvs: Vec<Rect> = anim
+            .frames
+            .iter()
+            .filter_map(|name| frame_uv.get(name.as_str()).copied())
+            .collect();
+        if uvs.is_empty() {
+            continue;
+        }
+        animations.insert(
+            pose,
+            Animation {
+                uvs,
+                ticks_per_frame: anim.ticks_per_frame.max(1),
+                looping: anim.looping,
+            },
+        );
+    }
+    if !animations.contains_key(&Pose::Idle) {
+        return Err(anyhow!("no idle frames"));
+    }
+
+    Ok(DecodedAtlas {
+        key: (dept, variant),
+        image: rgba,
+        animations,
+    })
+}
+
 impl FighterSprites {
     /// Decodes and uploads the embedded atlases. Departments whose art is missing or broken are
     /// skipped (they fall back to the procedural fighter); only a broken manifest is an error.
-    pub fn load(ctx: &EguiContext) -> Result<Self> {
+    pub fn load() -> Result<Self> {
         let manifest: Manifest =
             serde_json::from_str(MANIFEST_JSON).context("invalid assets/sprites/manifest.json")?;
         let grid = &manifest.grid;
@@ -140,14 +217,13 @@ impl FighterSprites {
             ));
         }
 
-        let options = TextureOptions {
-            mipmap_mode: Some(egui::TextureFilter::Linear),
-            ..TextureOptions::LINEAR
-        };
-
         let mut departments = HashMap::new();
         for (key, ch) in &manifest.characters {
-            match Self::load_department(ctx, &manifest, ch, options) {
+            let loaded = decode_atlas(&manifest, ch).and_then(|atlas| {
+                let texture = upload_texture(&atlas.image, true)?;
+                Ok((atlas.key, DepartmentSprites { texture, animations: atlas.animations }))
+            });
+            match loaded {
                 Ok((key, sprites)) => {
                     departments.insert(key, sprites);
                 }
@@ -156,98 +232,18 @@ impl FighterSprites {
         }
 
         Ok(Self {
-            cell_size: Vec2::new(grid.cell_width_px, grid.cell_height_px),
-            anchor: Vec2::new(grid.anchor_x_px, grid.anchor_y_px),
+            cell_size: vec2(grid.cell_width_px, grid.cell_height_px),
+            anchor: vec2(grid.anchor_x_px, grid.anchor_y_px),
             reference_height: grid.reference_standing_height_px,
             art_faces_right: manifest.facing != "left",
             departments,
         })
     }
 
-    fn load_department(
-        ctx: &EguiContext,
-        manifest: &Manifest,
-        ch: &Character,
-        options: TextureOptions,
-    ) -> Result<((Department, u8), DepartmentSprites)> {
-        let dept = Department::from_slug(&ch.department)
-            .ok_or_else(|| anyhow!("unknown department '{}'", ch.department))?;
-        if ch.variant == 0 || ch.variant > VARIANT_COUNT {
-            return Err(anyhow!("variant {} is out of range 1..={VARIANT_COUNT}", ch.variant));
-        }
-        let variant = ch.variant - 1;
-        let bytes = embedded_atlas(&ch.file)
-            .ok_or_else(|| anyhow!("atlas '{}' is not embedded", ch.file))?;
-        let rgba = image::load_from_memory(bytes)
-            .with_context(|| format!("decoding {}", ch.file))?
-            .into_rgba8();
-        let (w, h) = (rgba.width() as f32, rgba.height() as f32);
-        if w <= 0.0 || h <= 0.0 {
-            return Err(anyhow!("atlas '{}' is empty", ch.file));
-        }
-        if (w, h) != (ch.atlas_size_px[0], ch.atlas_size_px[1]) {
-            eprintln!(
-                "fighter sprites: {} is {w}x{h}, manifest says {:?}; using the real size",
-                ch.file, ch.atlas_size_px
-            );
-        }
-
-        let frame_uv: HashMap<&str, Rect> = ch
-            .frames
-            .iter()
-            .map(|fr| {
-                let [x, y, cw, chh] = fr.cell_rect_px;
-                let uv = Rect::from_min_max(
-                    Pos2::new(x / w, y / h),
-                    Pos2::new((x + cw) / w, (y + chh) / h),
-                );
-                (fr.name.as_str(), uv)
-            })
-            .collect();
-
-        let mut animations = HashMap::new();
-        for pose in ALL_POSES {
-            let Some(anim) = manifest.pose_animations.get(pose_key(pose)) else {
-                continue;
-            };
-            let uvs: Vec<Rect> = anim
-                .frames
-                .iter()
-                .filter_map(|name| frame_uv.get(name.as_str()).copied())
-                .collect();
-            if uvs.is_empty() {
-                continue;
-            }
-            animations.insert(
-                pose,
-                Animation {
-                    uvs,
-                    ticks_per_frame: anim.ticks_per_frame.max(1),
-                    looping: anim.looping,
-                },
-            );
-        }
-        if !animations.contains_key(&Pose::Idle) {
-            return Err(anyhow!("no idle frames"));
-        }
-
-        let size = [rgba.width() as usize, rgba.height() as usize];
-        let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-        let texture = ctx.load_texture(format!("fighter_{}_v{}", ch.department, ch.variant), image, options);
-        Ok((
-            (dept, variant),
-            DepartmentSprites {
-                texture,
-                animations,
-            },
-        ))
-    }
-
     /// Draws `f` in `pose`. Returns `false` (drawing nothing) when this department has no art,
     /// so the caller can fall back to the procedural fighter.
     pub fn draw(
         &self,
-        painter: &Painter,
         tf: &StageTransform,
         f: &FighterState,
         pose: Pose,
@@ -290,25 +286,23 @@ impl FighterSprites {
             self.anchor.x
         };
         if mirrored {
-            uv = Rect::from_min_max(Pos2::new(uv.max.x, uv.min.y), Pos2::new(uv.min.x, uv.max.y));
+            uv = Rect::new(uv.right(), uv.y, -uv.w, uv.h);
         }
 
         let feet = tf.pt(f.pos);
         let px = k * tf.scale;
-        let min = Pos2::new(feet.x - anchor_x * px, feet.y - self.anchor.y * px * squash);
+        let min = vec2(feet.x - anchor_x * px, feet.y - self.anchor.y * px * squash);
         let rect = Rect::from_min_size(
             min,
-            Vec2::new(self.cell_size.x * px, self.cell_size.y * px * squash),
+            vec2(self.cell_size.x * px, self.cell_size.y * px * squash),
         );
 
         let tint = if flash {
-            Color32::from_rgb(255, 140, 140)
+            rgb(255, 140, 140)
         } else {
-            Color32::WHITE
+            WHITE
         };
-        let mut mesh = Mesh::with_texture(dept.texture.id());
-        mesh.add_rect_with_uv(rect, uv, tint);
-        painter.add(mesh);
+        textured_rect(&dept.texture, rect, uv, tint);
         true
     }
 
@@ -336,38 +330,30 @@ mod tests {
 
     #[test]
     fn embedded_sprites_cover_every_department_and_pose() {
-        let ctx = EguiContext::default();
-        let sprites = FighterSprites::load(&ctx).expect("sprite manifest loads");
         let manifest: Manifest = serde_json::from_str(MANIFEST_JSON).expect("manifest parses");
-        for dept in Department::ALL {
-            for variant in 0..VARIANT_COUNT {
-                // Art that hasn't been added yet (not in the manifest) falls back to version 1
-                // or the procedural fighter; anything that is listed must load completely.
-                let listed = manifest.characters.values().any(|ch| {
-                    Department::from_slug(&ch.department) == Some(dept) && ch.variant == variant + 1
-                });
-                if !listed {
-                    continue;
-                }
-                let d = sprites
-                    .departments
-                    .get(&(dept, variant))
-                    .unwrap_or_else(|| panic!("{dept:?} v{} has no sprite atlas", variant + 1));
-                for pose in ALL_POSES {
-                    let anim = d.animations.get(&pose).unwrap_or_else(|| {
-                        panic!("{dept:?} v{} is missing {pose:?} frames", variant + 1)
-                    });
-                    for uv in &anim.uvs {
-                        assert!(
-                            uv.min.x >= 0.0
-                                && uv.max.x <= 1.0
-                                && uv.min.y >= 0.0
-                                && uv.max.y <= 1.0
-                        );
+        // Decoding is slow in debug builds, so give every atlas its own thread.
+        std::thread::scope(|scope| {
+            for (name, ch) in &manifest.characters {
+                let manifest = &manifest;
+                scope.spawn(move || {
+                    let atlas = decode_atlas(manifest, ch).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+                    for pose in ALL_POSES {
+                        let anim = atlas
+                            .animations
+                            .get(&pose)
+                            .unwrap_or_else(|| panic!("{name} is missing {pose:?} frames"));
+                        for uv in &anim.uvs {
+                            assert!(
+                                uv.left() >= 0.0
+                                    && uv.right() <= 1.0
+                                    && uv.top() >= 0.0
+                                    && uv.bottom() <= 1.0
+                            );
+                        }
                     }
-                }
+                });
             }
-        }
+        });
     }
 
     #[test]

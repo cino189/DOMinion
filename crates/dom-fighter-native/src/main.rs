@@ -1,3 +1,4 @@
+mod draw;
 mod gamepad;
 mod fighter_sprites;
 mod menu;
@@ -9,15 +10,22 @@ use dom_fighter_capture::{run_capture, CaptureArgs};
 use dom_fighter_core::{
     Department, MatchState, RawInput, Rect as CoreRect, RoundPhase, StageManifest, FIXED_DT,
 };
-use egui::{ColorImage, Context as EguiContext, Key, TextureOptions};
-use image::{imageops::FilterType, DynamicImage};
+use draw::{max_texture_side, rgb, upload_texture, Fonts};
+use image::{imageops::FilterType, DynamicImage, RgbaImage};
+use macroquad::miniquad;
+use macroquad::prelude::{
+    clear_background, is_key_down, is_key_pressed, next_frame, request_new_screen_size,
+    screen_dpi_scale, screen_height, screen_width, KeyCode, Rect,
+};
 use gamepad::Gamepads;
 use fighter_sprites::FighterSprites;
 use menu::{Menu, MenuInput, MenuOutcome};
 use render::{draw_match, StageTextures};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Instant;
 
 #[derive(Debug, Parser)]
@@ -110,20 +118,17 @@ fn load_dynamic_image(path: &Path) -> Result<DynamicImage> {
     image::open(path).with_context(|| format!("failed to load image {}", path.display()))
 }
 
-fn color_image_fitted(img: DynamicImage, max_side: usize) -> ColorImage {
-    let limit = (max_side.max(64)) as u32;
-    let fitted = if img.width() > limit || img.height() > limit {
-        img.resize(limit, limit, FilterType::Triangle)
+/// Shrinks an image so neither side exceeds `max_side`, keeping its aspect ratio.
+fn fit_image(img: DynamicImage, max_side: u32) -> RgbaImage {
+    if img.width() > max_side || img.height() > max_side {
+        img.resize(max_side, max_side, FilterType::Triangle)
+            .into_rgba8()
     } else {
-        img
-    };
-    let rgba = fitted.into_rgba8();
-    let size = [rgba.width() as usize, rgba.height() as usize];
-    let pixels = rgba.into_raw();
-    ColorImage::from_rgba_unmultiplied(size, &pixels)
+        img.into_rgba8()
+    }
 }
 
-struct PendingStageImages {
+struct StageImages {
     bg_image: Option<DynamicImage>,
     raw_sprites: Vec<(u32, DynamicImage)>,
     object_sub_uvs: HashMap<u32, (u32, CoreRect)>,
@@ -184,64 +189,87 @@ fn launch_native_game(args: PlayArgs) -> Result<()> {
     let win_h = state.manifest.viewport_height.clamp(600.0, 900.0);
     let title = format!("DOM Fighter — {}", state.manifest.title);
 
-    let native_options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(title)
-            .with_inner_size([win_w, win_h]),
-        ..Default::default()
-    };
-
     let debug_hitboxes = args.debug_hitboxes;
     let variants = [args.p1_version - 1, args.p2_version - 1];
     state.fighters[0].variant = variants[0];
     state.fighters[1].variant = variants[1];
     let menu = (!args.quick).then(|| Menu::title([p1_dept, p2_dept], variants, args.cpu));
-    let pending_images = PendingStageImages {
+    let images = StageImages {
         bg_image,
         raw_sprites,
         object_sub_uvs,
     };
 
-    eframe::run_native(
-        "DOM Fighter",
-        native_options,
-        Box::new(move |_cc| {
-            // Defer GPU texture upload to the first `App::ui` pass so `egui_winit` has populated
-            // `ctx.input(|i| i.max_texture_side)` with the real wgpu device limit (e.g. 8192)
-            // instead of egui's pre-frame default of 2048.
-            Ok(Box::new(DomFighterApp {
-                state,
-                pending_images: Some(pending_images),
-                textures: StageTextures {
-                    background: None,
-                    object_sprites: HashMap::new(),
-                    object_sub_uvs: HashMap::new(),
-                    fighters: None,
-                },
-                debug_hitboxes,
-                menu,
-                gamepads: Gamepads::new(),
-                last_instant: Instant::now(),
-                accumulator: 0.0,
-            }))
-        }),
-    )
-    .map_err(|e| anyhow::anyhow!("eframe window loop error: {e}"))
+    let conf = macroquad::conf::Conf {
+        miniquad_conf: miniquad::conf::Conf {
+            window_title: title,
+            window_width: win_w as i32,
+            window_height: win_h as i32,
+            high_dpi: true,
+            // Shapes have no built-in anti-aliasing.
+            sample_count: 4,
+            window_resizable: true,
+            platform: miniquad::conf::Platform {
+                linux_wm_class: "dom-fighter",
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        // Every switch between text, sprites and shapes starts a draw call with buffers this big;
+        // the defaults are meant for far larger meshes.
+        draw_call_vertex_capacity: 4096,
+        draw_call_index_capacity: 6144,
+        ..Default::default()
+    };
+    // `Window::from_config` returns nothing, so a startup error is carried out through this cell.
+    let startup_error = Rc::new(RefCell::new(None));
+    let error_out = startup_error.clone();
+    macroquad::Window::from_config(conf, async move {
+        // miniquad sizes X11 windows in physical pixels, which is too small on HiDPI displays.
+        if cfg!(target_os = "linux") && screen_dpi_scale() > 1.0 {
+            request_new_screen_size(win_w, win_h);
+        }
+        let fonts = match Fonts::load() {
+            Ok(fonts) => fonts,
+            Err(e) => {
+                *error_out.borrow_mut() = Some(e);
+                return;
+            }
+        };
+        let mut app = DomFighterApp {
+            state,
+            textures: upload_textures(images),
+            fonts,
+            debug_hitboxes,
+            menu,
+            gamepads: Gamepads::new(),
+            last_instant: Instant::now(),
+            accumulator: 0.0,
+        };
+        loop {
+            app.frame();
+            next_frame().await;
+        }
+    });
+    startup_error.take().map_or(Ok(()), Err)
 }
 
-fn upload_textures(ctx: &EguiContext, pending: PendingStageImages) -> StageTextures {
-    let max_side = ctx.input(|i| i.max_texture_side).max(64);
-    let background = pending.bg_image.map(|img| {
-        let ci = color_image_fitted(img, max_side);
-        ctx.load_texture("stage_background", ci, TextureOptions::LINEAR)
-    });
-    let mut object_sprites = HashMap::with_capacity(pending.raw_sprites.len());
-    for (id, img) in pending.raw_sprites {
-        let ci = color_image_fitted(img, max_side);
-        let tex = ctx.load_texture(format!("prop_{id}"), ci, TextureOptions::LINEAR);
-        object_sprites.insert(id, tex);
-    }
-    let fighters = match FighterSprites::load(ctx) {
+fn upload_textures(images: StageImages) -> StageTextures {
+    let max_side = max_texture_side();
+    let upload = |name: &str, img: DynamicImage| {
+        upload_texture(&fit_image(img, max_side), false)
+            .inspect_err(|e| eprintln!("skipping {name}: {e:#}"))
+            .ok()
+    };
+    let background = images
+        .bg_image
+        .and_then(|img| upload("stage background", img));
+    let object_sprites = images
+        .raw_sprites
+        .into_iter()
+        .filter_map(|(id, img)| Some((id, upload(&format!("sprite {id}"), img)?)))
+        .collect();
+    let fighters = match FighterSprites::load() {
         Ok(sprites) => Some(sprites),
         Err(e) => {
             eprintln!("fighter sprites unavailable, using procedural fighters: {e:#}");
@@ -251,15 +279,25 @@ fn upload_textures(ctx: &EguiContext, pending: PendingStageImages) -> StageTextu
     StageTextures {
         background,
         object_sprites,
-        object_sub_uvs: pending.object_sub_uvs,
+        object_sub_uvs: images.object_sub_uvs,
         fighters,
     }
 }
 
+/// Whether any of `keys` was pressed this frame.
+fn pressed(keys: &[KeyCode]) -> bool {
+    keys.iter().any(|&k| is_key_pressed(k))
+}
+
+/// Whether any of `keys` is held.
+fn held(keys: &[KeyCode]) -> bool {
+    keys.iter().any(|&k| is_key_down(k))
+}
+
 struct DomFighterApp {
     state: MatchState,
-    pending_images: Option<PendingStageImages>,
     textures: StageTextures,
+    fonts: Fonts,
     debug_hitboxes: bool,
     /// `Some` while the title / character select screen is showing instead of the match.
     menu: Option<Menu>,
@@ -279,27 +317,25 @@ impl DomFighterApp {
     }
 
     /// Runs one frame of the start menu and starts the match once both picks are locked in.
-    fn update_menu(&mut self, ctx: &EguiContext) {
-        let mut keys = [MenuInput::default(); 2];
-        ctx.input(|i| {
-            let p = |k: Key| i.key_pressed(k);
-            keys[0] = MenuInput {
-                left: p(Key::A),
-                right: p(Key::D),
-                up: p(Key::W),
-                down: p(Key::S),
-                confirm: p(Key::J) || p(Key::Enter) || p(Key::Space),
-                back: p(Key::K) || p(Key::Escape) || p(Key::Backspace),
-            };
-            keys[1] = MenuInput {
-                left: p(Key::ArrowLeft),
-                right: p(Key::ArrowRight),
-                up: p(Key::ArrowUp),
-                down: p(Key::ArrowDown),
-                confirm: p(Key::Comma) || p(Key::Num1),
-                back: p(Key::Period) || p(Key::Num2),
-            };
-        });
+    fn update_menu(&mut self) {
+        let keys = [
+            MenuInput {
+                left: pressed(&[KeyCode::A]),
+                right: pressed(&[KeyCode::D]),
+                up: pressed(&[KeyCode::W]),
+                down: pressed(&[KeyCode::S]),
+                confirm: pressed(&[KeyCode::J, KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space]),
+                back: pressed(&[KeyCode::K, KeyCode::Escape, KeyCode::Backspace]),
+            },
+            MenuInput {
+                left: pressed(&[KeyCode::Left]),
+                right: pressed(&[KeyCode::Right]),
+                up: pressed(&[KeyCode::Up]),
+                down: pressed(&[KeyCode::Down]),
+                confirm: pressed(&[KeyCode::Comma, KeyCode::Key1, KeyCode::Kp1]),
+                back: pressed(&[KeyCode::Period, KeyCode::Key2, KeyCode::Kp2]),
+            },
+        ];
         let (_, pad) = self.gamepads.poll();
         let input = [keys[0].merge(pad.menu[0]), keys[1].merge(pad.menu[1])];
         let Some(menu) = self.menu.as_mut() else {
@@ -320,61 +356,59 @@ impl DomFighterApp {
         }
     }
 
-    fn poll_inputs_and_hotkeys(&mut self, ctx: &EguiContext) -> (RawInput, RawInput) {
+    fn poll_inputs_and_hotkeys(&mut self) -> (RawInput, RawInput) {
         let mut p1 = RawInput::default();
         let mut p2 = RawInput::default();
 
         let mut to_menu = false;
-        ctx.input(|i| {
-            if i.key_pressed(Key::Escape) {
-                to_menu = true;
-            }
-            if i.key_pressed(Key::F2) {
-                self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
-            }
-            if i.key_pressed(Key::F3) {
-                self.debug_hitboxes = !self.debug_hitboxes;
-            }
-            if i.key_pressed(Key::F4) {
-                let next_p1 = cycle_dept(self.state.fighters[0].department);
-                let next_p2 = if i.modifiers.shift {
-                    cycle_dept(self.state.fighters[1].department)
-                } else {
-                    self.state.fighters[1].department
-                };
-                self.state.restart_match(next_p1, next_p2);
-            }
-            if i.key_pressed(Key::F5) {
-                let p1_d = self.state.fighters[0].department;
-                let next_p2 = cycle_dept(self.state.fighters[1].department);
-                self.state.restart_match(p1_d, next_p2);
-            }
-            if i.key_pressed(Key::R) {
-                let d0 = self.state.fighters[0].department;
-                let d1 = self.state.fighters[1].department;
-                self.state.restart_match(d0, d1);
-            }
+        if pressed(&[KeyCode::Escape]) {
+            to_menu = true;
+        }
+        if pressed(&[KeyCode::F2]) {
+            self.state.p2_ai_enabled = !self.state.p2_ai_enabled;
+        }
+        if pressed(&[KeyCode::F3]) {
+            self.debug_hitboxes = !self.debug_hitboxes;
+        }
+        if pressed(&[KeyCode::F4]) {
+            let next_p1 = cycle_dept(self.state.fighters[0].department);
+            let next_p2 = if held(&[KeyCode::LeftShift, KeyCode::RightShift]) {
+                cycle_dept(self.state.fighters[1].department)
+            } else {
+                self.state.fighters[1].department
+            };
+            self.state.restart_match(next_p1, next_p2);
+        }
+        if pressed(&[KeyCode::F5]) {
+            let p1_d = self.state.fighters[0].department;
+            let next_p2 = cycle_dept(self.state.fighters[1].department);
+            self.state.restart_match(p1_d, next_p2);
+        }
+        if pressed(&[KeyCode::R]) {
+            let d0 = self.state.fighters[0].department;
+            let d1 = self.state.fighters[1].department;
+            self.state.restart_match(d0, d1);
+        }
 
-            // Player 1 keyboard layout: WASD + J/K/L + U/E
-            p1.left = i.key_down(Key::A);
-            p1.right = i.key_down(Key::D);
-            p1.up = i.key_down(Key::W) || i.key_down(Key::Space);
-            p1.down = i.key_down(Key::S);
-            p1.light = i.key_down(Key::J);
-            p1.heavy = i.key_down(Key::K);
-            p1.special = i.key_down(Key::L);
-            p1.grab = i.key_down(Key::U) || i.key_down(Key::E);
+        // Player 1 keyboard layout: WASD + J/K/L + U/E
+        p1.left = held(&[KeyCode::A]);
+        p1.right = held(&[KeyCode::D]);
+        p1.up = held(&[KeyCode::W, KeyCode::Space]);
+        p1.down = held(&[KeyCode::S]);
+        p1.light = held(&[KeyCode::J]);
+        p1.heavy = held(&[KeyCode::K]);
+        p1.special = held(&[KeyCode::L]);
+        p1.grab = held(&[KeyCode::U, KeyCode::E]);
 
-            // Player 2 split-keyboard layout: Arrow Keys + , . / ; (or Numpad 1/2/3/4)
-            p2.left = i.key_down(Key::ArrowLeft);
-            p2.right = i.key_down(Key::ArrowRight);
-            p2.up = i.key_down(Key::ArrowUp);
-            p2.down = i.key_down(Key::ArrowDown);
-            p2.light = i.key_down(Key::Comma) || i.key_down(Key::Num1);
-            p2.heavy = i.key_down(Key::Period) || i.key_down(Key::Num2);
-            p2.special = i.key_down(Key::Slash) || i.key_down(Key::Num3);
-            p2.grab = i.key_down(Key::Semicolon) || i.key_down(Key::Num4);
-        });
+        // Player 2 split-keyboard layout: Arrow Keys + , . / ; (or Numpad 1/2/3/4)
+        p2.left = held(&[KeyCode::Left]);
+        p2.right = held(&[KeyCode::Right]);
+        p2.up = held(&[KeyCode::Up]);
+        p2.down = held(&[KeyCode::Down]);
+        p2.light = held(&[KeyCode::Comma, KeyCode::Key1, KeyCode::Kp1]);
+        p2.heavy = held(&[KeyCode::Period, KeyCode::Key2, KeyCode::Kp2]);
+        p2.special = held(&[KeyCode::Slash, KeyCode::Key3, KeyCode::Kp3]);
+        p2.grab = held(&[KeyCode::Semicolon, KeyCode::Key4, KeyCode::Kp4]);
 
         let ([pad1, pad2], pad_hotkeys) = self.gamepads.poll();
         // After a match, Ⓑ / Back on either controller returns to character select.
@@ -406,34 +440,28 @@ fn cycle_dept(current: Department) -> Department {
     Department::ALL[(idx + 1) % Department::ALL.len()]
 }
 
-impl eframe::App for DomFighterApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        if let Some(pending) = self.pending_images.take() {
-            self.textures = upload_textures(&ctx, pending);
-        }
+impl DomFighterApp {
+    /// Advances the game by the time since the last frame and draws it.
+    fn frame(&mut self) {
         let now = Instant::now();
         let elapsed = (now - self.last_instant).as_secs_f32().min(0.1);
         self.last_instant = now;
         self.accumulator += elapsed;
 
+        clear_background(rgb(12, 15, 22));
+        let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
+
         if self.menu.is_some() {
-            self.update_menu(&ctx);
+            self.update_menu();
         }
         if let Some(menu) = &self.menu {
             self.accumulator = 0.0;
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ui, |ui| {
-                    let avail = ui.max_rect();
-                    let painter = ui.painter_at(avail);
-                    menu.draw(&painter, avail, &self.textures, &self.state.manifest.title);
-                });
-            ctx.request_repaint();
+            let title = &self.state.manifest.title;
+            menu.draw(&self.fonts, screen, &self.textures, title);
             return;
         }
 
-        let (p1_in, p2_in) = self.poll_inputs_and_hotkeys(&ctx);
+        let (p1_in, p2_in) = self.poll_inputs_and_hotkeys();
 
         let mut steps = 0;
         while self.accumulator >= FIXED_DT && steps < 5 {
@@ -442,41 +470,31 @@ impl eframe::App for DomFighterApp {
             steps += 1;
         }
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| {
-                let avail = ui.max_rect();
-                let painter = ui.painter_at(avail);
-                draw_match(
-                    &painter,
-                    avail,
-                    &self.state,
-                    &self.textures,
-                    self.debug_hitboxes,
-                );
-            });
-
-        // Drive smooth 60fps arcade loop
-        ctx.request_repaint();
+        draw_match(
+            &self.fonts,
+            screen,
+            &self.state,
+            &self.textures,
+            self.debug_hitboxes,
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::RgbaImage;
 
     #[test]
-    fn color_image_fitted_preserves_images_within_limit_and_downscales_oversized() {
+    fn fit_image_preserves_images_within_limit_and_downscales_oversized() {
         let hi_dpi = DynamicImage::ImageRgba8(RgbaImage::new(3840, 2012));
 
-        // On wgpu (max_texture_side = 8192), 3840x2012 stays at full native resolution
-        let full = color_image_fitted(hi_dpi.clone(), 8192);
-        assert_eq!(full.size, [3840, 2012]);
+        // With an 8192 px texture limit, 3840x2012 stays at full native resolution
+        let full = fit_image(hi_dpi.clone(), 8192);
+        assert_eq!(full.dimensions(), (3840, 2012));
 
-        // On a 2048-capped backend, 3840x2012 scales cleanly inside 2048 without panicking
-        let clamped = color_image_fitted(hi_dpi, 2048);
-        assert!(clamped.size[0] <= 2048 && clamped.size[1] <= 2048);
-        assert_eq!(clamped.size[0], 2048);
+        // On a GPU capped at 2048, 3840x2012 scales cleanly inside 2048 without panicking
+        let clamped = fit_image(hi_dpi, 2048);
+        assert!(clamped.width() <= 2048 && clamped.height() <= 2048);
+        assert_eq!(clamped.width(), 2048);
     }
 }
