@@ -1312,69 +1312,53 @@ mod tests {
         }
     }
 
-    #[test]
-    fn extracts_contained_cells_from_demo_and_vortex_table_sprites() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-
-        // 1. Demo dashboard table (`data_tables_08.png`: 3 cols x 4 rows = 12 cells)
-        let demo_dir = root.join("stages/demo_stage");
-        let mut demo_manifest = StageManifest::from_json_str(
-            &fs::read_to_string(demo_dir.join("manifest.json")).unwrap(),
-        )
-        .unwrap();
-        let demo_table_img = image::open(demo_dir.join("sprites/data_tables_08.png"))
-            .unwrap()
-            .into_rgba8();
-        let added_demo = demo_manifest.populate_missing_container_cells(|cid| {
-            (cid == 8).then(|| {
-                (
-                    demo_table_img.as_raw().as_slice(),
-                    demo_table_img.width(),
-                    demo_table_img.height(),
-                )
-            })
-        });
-        assert_eq!(
-            added_demo, 12,
-            "demo ops-table should yield all 12 cells (3 columns x 4 rows)"
-        );
-
-        // 2. Vortex Quant arena tables (`vortex_tables_45..47.png` + existing header buttons)
-        let vortex_dir = root.join("stages/vortex_arena");
-        let mut vortex_manifest = StageManifest::from_json_str(
-            &fs::read_to_string(vortex_dir.join("manifest.json")).unwrap(),
-        )
-        .unwrap();
-        let mut table_imgs = std::collections::HashMap::new();
-        for obj in &vortex_manifest.objects {
-            if obj.is_destructible_container() {
-                if let Some(ref rel) = obj.sprite_path {
-                    let rgba = image::open(vortex_dir.join(rel)).unwrap().into_rgba8();
-                    table_imgs.insert(obj.id, rgba);
-                }
-            }
-        }
-        let added_vortex = vortex_manifest.populate_missing_container_cells(|cid| {
-            table_imgs
+    /// Loads a stage tracked in git and fills in missing cells from its container sprites.
+    /// Returns the manifest and how many cells were added.
+    fn populate_stage(name: &str) -> (StageManifest, usize) {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../stages")
+            .join(name);
+        let mut manifest =
+            StageManifest::from_json_str(&fs::read_to_string(dir.join("manifest.json")).unwrap())
+                .unwrap();
+        let sprites: std::collections::HashMap<u32, image::RgbaImage> = manifest
+            .objects
+            .iter()
+            .filter(|o| o.is_destructible_container())
+            .filter_map(|o| Some((o.id, o.sprite_path.as_ref()?)))
+            .map(|(id, rel)| (id, image::open(dir.join(rel)).unwrap().into_rgba8()))
+            .collect();
+        let added = manifest.populate_missing_container_cells(|cid| {
+            sprites
                 .get(&cid)
                 .map(|img| (img.as_raw().as_slice(), img.width(), img.height()))
         });
-        assert!(
-            added_vortex >= 20,
-            "vortex tables should extract data cells/text boxes from table sprites, got {added_vortex}"
-        );
+        (manifest, added)
+    }
 
-        let normalized = vortex_manifest.normalized_for_gameplay();
-        for tid in [45u32, 46u32, 47u32] {
-            let child_count = normalized
-                .objects
-                .iter()
-                .filter(|o| o.parent_id == Some(tid))
-                .count();
-            assert!(
-                child_count >= 4,
-                "vortex table #{tid} should have contained child objects ready to drop (got {child_count})"
-            );
+    fn child_count(manifest: &StageManifest, parent: u32) -> usize {
+        manifest
+            .objects
+            .iter()
+            .filter(|o| o.parent_id == Some(parent))
+            .count()
+    }
+
+    #[test]
+    fn extracts_missing_table_cells_from_the_sprite() {
+        // The demo table (3 cols x 4 rows) was captured without its cells.
+        let (manifest, added) = populate_stage("demo_stage");
+        assert_eq!(added, 12, "demo ops-table should yield all 12 cells");
+        assert_eq!(child_count(&manifest.normalized_for_gameplay(), 8), 12);
+    }
+
+    #[test]
+    fn keeps_table_cells_that_were_already_captured() {
+        let (manifest, added) = populate_stage("office_arena");
+        assert_eq!(added, 0, "captured cells must not be duplicated");
+        let normalized = manifest.normalized_for_gameplay();
+        for (table, cells) in [(11, 7), (19, 7), (27, 5)] {
+            assert_eq!(child_count(&normalized, table), cells, "table #{table}");
         }
     }
 }
