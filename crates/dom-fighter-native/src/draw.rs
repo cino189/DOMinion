@@ -3,12 +3,12 @@
 //!
 //! All coordinates are logical pixels (`screen_width()` × `screen_height()`), y pointing down.
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use macroquad::miniquad::{self, FilterMode, MipmapFilterMode};
-use macroquad::models::{draw_mesh, Mesh};
+use macroquad::models::{Mesh, draw_mesh};
 use macroquad::prelude::{
-    draw_circle, draw_line, draw_rectangle, draw_text_ex, load_ttf_font_from_bytes,
-    screen_dpi_scale, vec2, Color, Font, Rect, TextParams, Texture2D, Vec2, Vertex,
+    Color, Font, Rect, TextParams, Texture2D, Vec2, Vertex, draw_circle, draw_line, draw_rectangle,
+    draw_text_ex, load_ttf_font_from_bytes, screen_dpi_scale, vec2,
 };
 use macroquad::window::get_internal_gl;
 use std::cell::RefCell;
@@ -364,7 +364,10 @@ pub fn fill_rect(r: Rect, radius: f32, color: Color) {
     if radius <= 0.0 {
         draw_rectangle(r.x, r.y, r.w, r.h, color);
     } else {
-        fill_convex(&rounded_rect_points(r, radius, corner_segments(radius)), color);
+        fill_convex(
+            &rounded_rect_points(r, radius, corner_segments(radius)),
+            color,
+        );
     }
 }
 
@@ -373,7 +376,11 @@ pub fn stroke_rect(r: Rect, radius: f32, stroke: Stroke, border: Border) {
         Border::Inside => (r, radius),
         Border::Outside => (
             r.expand(stroke.width),
-            if radius > 0.0 { radius + stroke.width } else { 0.0 },
+            if radius > 0.0 {
+                radius + stroke.width
+            } else {
+                0.0
+            },
         ),
     };
     let width = stroke.width.min(outer.w * 0.5).min(outer.h * 0.5);

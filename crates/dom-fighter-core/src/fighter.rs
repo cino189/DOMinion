@@ -119,9 +119,7 @@ impl Department {
                 "Lifts a whole data table or image to throw; it bursts into live debris on \
                  impact. No container nearby: a Forensic Audit ledger smash."
             }
-            Self::Sales => {
-                "Swaps the opponent's directions (left/right, up/down) for 4 s."
-            }
+            Self::Sales => "Swaps the opponent's directions (left/right, up/down) for 4 s.",
             Self::HrLegal => {
                 "The opponent stops to watch a compliance video for 2.5 s. The first hit \
                  they take ends it."
@@ -799,7 +797,10 @@ impl FighterState {
             self.pos.x - spec.forward_offset - spec.box_w
         };
         let heavy = spec.is_heavy || matches!(spec.kind, MoveKind::Heavy | MoveKind::BatHeavy);
-        Some((Rect::new(x, self.pos.y + spec.vertical_offset, spec.box_w, spec.box_h), heavy))
+        Some((
+            Rect::new(x, self.pos.y + spec.vertical_offset, spec.box_w, spec.box_h),
+            heavy,
+        ))
     }
 
     pub fn pose(&self, holding_back: bool) -> Pose {

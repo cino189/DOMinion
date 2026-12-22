@@ -3,17 +3,17 @@
 //! up/down switches between its art versions (purely cosmetic).
 
 use crate::draw::{
-    fade, fill_and_stroke_rect, fill_circle, fill_rect, line, mono, prop, rgb, rgba, stroke_rect,
-    textured_rect, with_alpha, with_clip, Align, Border, Fonts, RectExt, Stroke, FULL_UV, WHITE,
+    Align, Border, FULL_UV, Fonts, RectExt, Stroke, WHITE, fade, fill_and_stroke_rect, fill_circle,
+    fill_rect, line, mono, prop, rgb, rgba, stroke_rect, textured_rect, with_alpha, with_clip,
 };
 use crate::render::{
-    department_palette, draw_fighter_preview, player_color, player_tag, StageTextures,
-    StageTransform,
+    StageTextures, StageTransform, department_palette, draw_fighter_preview, player_color,
+    player_tag,
 };
+use dom_fighter_core::MAX_PLAYERS;
 use dom_fighter_core::fighter::{Department, Facing, FighterState, FighterStats, VARIANT_COUNT};
 use dom_fighter_core::math::Vec2 as CoreVec2;
-use dom_fighter_core::MAX_PLAYERS;
-use macroquad::prelude::{vec2, Color, Rect, Vec2};
+use macroquad::prelude::{Color, Rect, Vec2, vec2};
 
 /// Frames between all players locking in and the match starting.
 const LAUNCH_DELAY_FRAMES: u16 = 50;
@@ -54,12 +54,7 @@ pub enum GameMode {
 
 impl GameMode {
     /// In the order they are listed on the title screen.
-    const ALL: [Self; 4] = [
-        Self::VsCpu,
-        Self::Local(2),
-        Self::Local(3),
-        Self::Local(4),
-    ];
+    const ALL: [Self; 4] = [Self::VsCpu, Self::Local(2), Self::Local(3), Self::Local(4)];
 
     /// Number of fighters, counting the CPU.
     pub fn players(self) -> usize {
@@ -251,7 +246,12 @@ impl Menu {
                             }
                             continue;
                         }
-                        steer(inp, &mut cursor[slot], &mut variant[slot], &mut locked[slot]);
+                        steer(
+                            inp,
+                            &mut cursor[slot],
+                            &mut variant[slot],
+                            &mut locked[slot],
+                        );
                     }
                 }
 
@@ -331,7 +331,13 @@ impl Menu {
             title_font,
             rgba(60, 200, 255, 170),
         );
-        fonts.draw("DOM FIGHTER", vec2(c.x, title_y), Align::Center, title_font, WHITE);
+        fonts.draw(
+            "DOM FIGHTER",
+            vec2(c.x, title_y),
+            Align::Center,
+            title_font,
+            WHITE,
+        );
         fonts.draw(
             "Office politics, settled on the page itself",
             vec2(c.x, title_y + 62.0 * s),
@@ -471,13 +477,15 @@ impl Menu {
         // In CPU mode only the cursor being moved is shown until P1 locks in.
         let shown = |slot: usize| slot != 1 || !vs_cpu || locked[0];
         for (i, dept) in Department::ALL.iter().enumerate() {
-            let rect = Rect::from_min_size(
-                vec2(row_left + i as f32 * (card.x + gap), row_top),
-                card,
-            );
+            let rect =
+                Rect::from_min_size(vec2(row_left + i as f32 * (card.x + gap), row_top), card);
             let (suit, _, aura) = department_palette(*dept);
             fill_rect(rect, 8.0, PANEL_FILL);
-            fill_rect(Rect::from_min_size(rect.min(), vec2(rect.w, 5.0 * s)), 2.0, suit);
+            fill_rect(
+                Rect::from_min_size(rect.min(), vec2(rect.w, 5.0 * s)),
+                2.0,
+                suit,
+            );
             let here: Vec<usize> = (0..players)
                 .filter(|&slot| cursor[slot] == i && shown(slot))
                 .collect();
@@ -498,10 +506,7 @@ impl Menu {
                 );
             });
             fill_rect(
-                Rect::from_min_max(
-                    vec2(rect.left(), rect.bottom() - 24.0 * s),
-                    rect.max(),
-                ),
+                Rect::from_min_max(vec2(rect.left(), rect.bottom() - 24.0 * s), rect.max()),
                 6.0,
                 rgba(0, 0, 0, 170),
             );
@@ -515,7 +520,12 @@ impl Menu {
 
             let pulse = 0.6 + 0.4 * ((self.tick as f32) * 0.15).sin().abs();
             if here.is_empty() {
-                stroke_rect(rect, 8.0, Stroke::new(1.0, with_alpha(aura, 90)), Border::Inside);
+                stroke_rect(
+                    rect,
+                    8.0,
+                    Stroke::new(1.0, with_alpha(aura, 90)),
+                    Border::Inside,
+                );
             }
             // One ring per player on this card, nested outward, and a tag in their own corner.
             for (k, &slot) in here.iter().rev().enumerate() {
@@ -546,12 +556,17 @@ impl Menu {
         // Detail panels
         let panel_top = row_top + card.y + 18.0 * s;
         let panel_bottom = avail.bottom() - 34.0 * s;
-        let margin = ((avail.w - row_w).max(0.0) * 0.5).min(40.0 * s).max(10.0 * s);
+        let margin = ((avail.w - row_w).max(0.0) * 0.5)
+            .min(40.0 * s)
+            .max(10.0 * s);
         let gap = if players > 2 { 12.0 * s } else { 20.0 * s };
         let panel_w = (avail.w - margin * 2.0 - gap * (players - 1) as f32) / players as f32;
         for slot in 0..players {
             let rect = Rect::from_min_max(
-                vec2(avail.left() + margin + slot as f32 * (panel_w + gap), panel_top),
+                vec2(
+                    avail.left() + margin + slot as f32 * (panel_w + gap),
+                    panel_top,
+                ),
                 vec2(
                     avail.left() + margin + slot as f32 * (panel_w + gap) + panel_w,
                     panel_bottom,
@@ -565,13 +580,29 @@ impl Menu {
             let dept = Department::ALL[cursor[slot]];
             if players > 2 {
                 self.draw_compact_panel(
-                    fonts, textures, rect, s, slot as u8, &label, dept, variant[slot],
-                    locked[slot], pads[slot],
+                    fonts,
+                    textures,
+                    rect,
+                    s,
+                    slot as u8,
+                    &label,
+                    dept,
+                    variant[slot],
+                    locked[slot],
+                    pads[slot],
                 );
             } else {
                 self.draw_detail_panel(
-                    fonts, textures, rect, s, slot as u8, &label, dept, variant[slot],
-                    locked[slot], shown(slot),
+                    fonts,
+                    textures,
+                    rect,
+                    s,
+                    slot as u8,
+                    &label,
+                    dept,
+                    variant[slot],
+                    locked[slot],
+                    shown(slot),
                 );
             }
         }
@@ -579,7 +610,11 @@ impl Menu {
         if let Some(left) = launch_in {
             let t = 1.0 - left as f32 / LAUNCH_DELAY_FRAMES as f32;
             let size = 70.0 * s * (1.0 + (1.0 - t) * 0.6);
-            fill_rect(Rect::from_center_size(c, vec2(avail.w, 120.0 * s)), 0.0, rgba(0, 0, 0, 150));
+            fill_rect(
+                Rect::from_center_size(c, vec2(avail.w, 120.0 * s)),
+                0.0,
+                rgba(0, 0, 0, 150),
+            );
             fonts.draw("FIGHT!", c, Align::Center, mono(size), rgb(255, 215, 90));
         }
 
@@ -642,7 +677,11 @@ impl Menu {
             Rect::from_min_max(vec2(rect.right() - preview_w, rect.top()), rect.max())
         };
         let glow = with_alpha(aura, 40);
-        fill_circle(vec2(preview.center().x, preview.bottom() - 40.0 * s), preview_w * 0.42, glow);
+        fill_circle(
+            vec2(preview.center().x, preview.bottom() - 40.0 * s),
+            preview_w * 0.42,
+            glow,
+        );
         let figure_scale = ((preview.h - 70.0 * s) / 110.0).clamp(0.5 * s, 2.4 * s);
         with_clip(preview.shrink(2.0), || {
             draw_dept_fighter(
@@ -652,7 +691,11 @@ impl Menu {
                 variant,
                 vec2(preview.center().x, preview.bottom() - 24.0 * s),
                 figure_scale,
-                if slot == 0 { Facing::Right } else { Facing::Left },
+                if slot == 0 {
+                    Facing::Right
+                } else {
+                    Facing::Left
+                },
                 self.tick,
                 Some((slot, slot == 1 && self.mode == GameMode::VsCpu)),
             );
@@ -742,7 +785,11 @@ impl Menu {
             vec2(rect.right() - pad, rect.top() + 11.0 * s),
             Align::RightTop,
             mono(11.0 * s),
-            if playable { DIM_TEXT } else { rgb(255, 170, 90) },
+            if playable {
+                DIM_TEXT
+            } else {
+                rgb(255, 170, 90)
+            },
         );
         if !playable {
             fonts.draw(
@@ -789,7 +836,11 @@ impl Menu {
         }
         let version = format!("VERSION {}", variant + 1);
         fonts.draw(
-            if locked { version } else { format!("▲ {version} ▼") },
+            if locked {
+                version
+            } else {
+                format!("▲ {version} ▼")
+            },
             vec2(preview.center().x, preview.bottom() - 8.0 * s),
             Align::Center,
             mono(12.0 * s),
@@ -816,7 +867,13 @@ fn draw_dept_info(fonts: &Fonts, info: Rect, s: f32, dept: Department) {
         WHITE,
     );
     y += 34.0 * s;
-    fonts.draw(dept.subtitle(), vec2(info.left(), y), Align::LeftTop, prop(14.0 * s), DIM_TEXT);
+    fonts.draw(
+        dept.subtitle(),
+        vec2(info.left(), y),
+        Align::LeftTop,
+        prop(14.0 * s),
+        DIM_TEXT,
+    );
     y += 28.0 * s;
 
     let st = dept.stats();
@@ -838,7 +895,11 @@ fn draw_dept_info(fonts: &Fonts, info: Rect, s: f32, dept: Department) {
         );
         fill_rect(track, 3.0, rgb(36, 42, 58));
         let fill_w = track.w * row.fill;
-        fill_rect(Rect::from_min_size(track.min(), vec2(fill_w, bar_h)), 3.0, suit);
+        fill_rect(
+            Rect::from_min_size(track.min(), vec2(fill_w, bar_h)),
+            3.0,
+            suit,
+        );
         fonts.draw(
             row.value,
             vec2(info.right(), y + bar_h * 0.5),
@@ -986,7 +1047,11 @@ fn draw_backdrop(avail: Rect, textures: &StageTextures) {
     let step = 4.0;
     let mut y = avail.top();
     while y < avail.bottom() {
-        line(vec2(avail.left(), y), vec2(avail.right(), y), Stroke::new(1.0, rgba(0, 0, 0, 40)));
+        line(
+            vec2(avail.left(), y),
+            vec2(avail.right(), y),
+            Stroke::new(1.0, rgba(0, 0, 0, 40)),
+        );
         y += step;
     }
 }
@@ -1036,9 +1101,15 @@ mod tests {
         let mut m = Menu::title([E, F, S, M], [0; 4], GameMode::Local(2));
         step(&mut m, &[press(|m| m.confirm = true), MenuInput::default()]);
         // P1 moves right twice (Engineering -> Finance -> Sales), P2 moves left once (Finance -> Engineering).
-        step(&mut m, &[press(|m| m.right = true), press(|m| m.left = true)]);
+        step(
+            &mut m,
+            &[press(|m| m.right = true), press(|m| m.left = true)],
+        );
         step(&mut m, &[press(|m| m.right = true), MenuInput::default()]);
-        step(&mut m, &[press(|m| m.confirm = true), press(|m| m.confirm = true)]);
+        step(
+            &mut m,
+            &[press(|m| m.confirm = true), press(|m| m.confirm = true)],
+        );
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
@@ -1082,10 +1153,30 @@ mod tests {
         let ok = press(|m| m.confirm = true);
         step(&mut m, &[ok]);
         // P3 and P4 steer their own cursors.
-        step(&mut m, &[MenuInput::default(), MenuInput::default(), press(|m| m.left = true), press(|m| m.down = true)]);
+        step(
+            &mut m,
+            &[
+                MenuInput::default(),
+                MenuInput::default(),
+                press(|m| m.left = true),
+                press(|m| m.down = true),
+            ],
+        );
         step(&mut m, &[ok, ok, ok]);
-        assert_eq!(run_until_start(&mut m), MenuOutcome::Stay, "P4 is still choosing");
-        step(&mut m, &[MenuInput::default(), MenuInput::default(), MenuInput::default(), ok]);
+        assert_eq!(
+            run_until_start(&mut m),
+            MenuOutcome::Stay,
+            "P4 is still choosing"
+        );
+        step(
+            &mut m,
+            &[
+                MenuInput::default(),
+                MenuInput::default(),
+                MenuInput::default(),
+                ok,
+            ],
+        );
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
@@ -1108,7 +1199,10 @@ mod tests {
         let mut m = Menu::select([E, F, S, M], [0, 1, 0, 0], GameMode::Local(2));
         // P1 flips to version 2; P2 flips back to version 1 (wrapping either way).
         step(&mut m, &[press(|m| m.down = true), press(|m| m.up = true)]);
-        step(&mut m, &[press(|m| m.confirm = true), press(|m| m.confirm = true)]);
+        step(
+            &mut m,
+            &[press(|m| m.confirm = true), press(|m| m.confirm = true)],
+        );
         assert_eq!(
             run_until_start(&mut m),
             MenuOutcome::StartMatch {
@@ -1119,7 +1213,13 @@ mod tests {
         );
         // Reopening the select screen keeps the chosen versions.
         m.open_select();
-        assert!(matches!(m.screen, Screen::Select { variant: [1, 0, 0, 0], .. }));
+        assert!(matches!(
+            m.screen,
+            Screen::Select {
+                variant: [1, 0, 0, 0],
+                ..
+            }
+        ));
     }
 
     #[test]

@@ -31,7 +31,9 @@ const fn default_true() -> bool {
 
 impl From<&PhysicsRule> for ObjectPhysics {
     fn from(rule: &PhysicsRule) -> Self {
-        let max_hp = rule.hp.unwrap_or(if rule.destructible { 100.0 } else { 9999.0 });
+        let max_hp = rule
+            .hp
+            .unwrap_or(if rule.destructible { 100.0 } else { 9999.0 });
         Self {
             solid: rule.solid,
             one_way_top: rule.one_way_top,
@@ -254,13 +256,20 @@ impl ArenaObject {
     /// Returns true if this DOM element is a histogram/chart bar (or elongated UI bar)
     /// that can be wielded as a melee bat when uprooted and hurled like a spear.
     pub fn is_melee_bar(&self) -> bool {
-        if self.interactions.grab_action.eq_ignore_ascii_case("pull_bar")
+        if self
+            .interactions
+            .grab_action
+            .eq_ignore_ascii_case("pull_bar")
             || self.mapping_id.to_ascii_lowercase().contains("bar")
         {
             return true;
         }
         if self.parent_id.is_some()
-            || self.interactions.grab_action.to_ascii_lowercase().starts_with("rip_")
+            || self
+                .interactions
+                .grab_action
+                .to_ascii_lowercase()
+                .starts_with("rip_")
             || self.mapping_id.to_ascii_lowercase().contains("cell")
             || self.mapping_id.to_ascii_lowercase().contains("button")
             || self.mapping_id.to_ascii_lowercase().contains("control")
@@ -481,7 +490,8 @@ impl StageManifest {
             let mut excluded_rects: Vec<Rect> = existing_children.iter().map(|o| o.rect).collect();
             // Also exclude lower overlapping sibling tables if an unclipped scroll table bled downward
             for &(other_id, other_rect) in &containers {
-                if other_id != cid && other_rect.y > crect.y + 24.0 && crect.intersects(other_rect) {
+                if other_id != cid && other_rect.y > crect.y + 24.0 && crect.intersects(other_rect)
+                {
                     excluded_rects.push(other_rect);
                 }
             }
@@ -554,7 +564,9 @@ pub fn detect_table_cells_from_rgba(
     excluded_rects: &[Rect],
     max_cells: usize,
 ) -> Vec<(Rect, Rect)> {
-    let expected_bytes = (img_w as usize).saturating_mul(img_h as usize).saturating_mul(4);
+    let expected_bytes = (img_w as usize)
+        .saturating_mul(img_h as usize)
+        .saturating_mul(4);
     if max_cells == 0
         || img_w < 48
         || img_h < 24
@@ -750,11 +762,7 @@ pub fn detect_table_cells_from_rgba(
             let css_w = (px1 - px0) as f32 / scale_x;
             let css_h = (py1 - py0) as f32 / scale_y;
             // Keep cell/textbox-sized items; skip full-width sentence headings
-            if css_w < 20.0
-                || css_h < 13.0
-                || css_w > 220.0
-                || css_w > table_rect.w * 0.65
-            {
+            if css_w < 20.0 || css_h < 13.0 || css_w > 220.0 || css_w > table_rect.w * 0.65 {
                 continue;
             }
 
@@ -816,7 +824,9 @@ pub fn detect_image_pieces_from_rgba(
     excluded_rects: &[Rect],
     max_pieces: usize,
 ) -> Vec<(Rect, Rect)> {
-    let expected_bytes = (img_w as usize).saturating_mul(img_h as usize).saturating_mul(4);
+    let expected_bytes = (img_w as usize)
+        .saturating_mul(img_h as usize)
+        .saturating_mul(4);
     if max_pieces == 0
         || img_w < 16
         || img_h < 16
@@ -1017,7 +1027,11 @@ fn detect_image_shapes(
 }
 
 /// Cuts an image into a grid of roughly 140 CSS px tiles (2..=5 columns, 1..=4 rows).
-fn tile_image_pieces(image_rect: Rect, excluded_rects: &[Rect], max_pieces: usize) -> Vec<(Rect, Rect)> {
+fn tile_image_pieces(
+    image_rect: Rect,
+    excluded_rects: &[Rect],
+    max_pieces: usize,
+) -> Vec<(Rect, Rect)> {
     let cols = ((image_rect.w / 140.0).round() as usize).clamp(2, 5);
     let mut rows = ((image_rect.h / 140.0).round() as usize).clamp(1, 4);
     while cols * rows > max_pieces && rows > 1 {
@@ -1103,8 +1117,16 @@ mod image_piece_tests {
         assert_eq!(pieces.len(), 3, "expected the three icons, got {pieces:?}");
         for (css, uv) in &pieces {
             assert!(rect.contains(css.center()));
-            assert!(uv.x >= 0.0 && uv.y >= 0.0 && uv.x + uv.w <= 1.0 + 1e-4 && uv.y + uv.h <= 1.0 + 1e-4);
-            assert!(css.w >= 40.0 && css.w <= 70.0, "icon-sized piece, got {css:?}");
+            assert!(
+                uv.x >= 0.0
+                    && uv.y >= 0.0
+                    && uv.x + uv.w <= 1.0 + 1e-4
+                    && uv.y + uv.h <= 1.0 + 1e-4
+            );
+            assert!(
+                css.w >= 40.0 && css.w <= 70.0,
+                "icon-sized piece, got {css:?}"
+            );
         }
         // Reading order: top-left icon first.
         assert!(pieces[0].0.y < pieces[1].0.y);
@@ -1119,14 +1141,23 @@ mod image_piece_tests {
             for x in 0..w {
                 seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
                 let v = (seed >> 16) as u8;
-                paint(&mut img, w, x, y, [v, v.wrapping_mul(3), v.wrapping_add(90)]);
+                paint(
+                    &mut img,
+                    w,
+                    x,
+                    y,
+                    [v, v.wrapping_mul(3), v.wrapping_add(90)],
+                );
             }
         }
         let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
         let pieces = detect_image_pieces_from_rgba(&img, w, h, rect, &[], 16);
         assert_eq!(pieces.len(), 4 * 3);
         let area: f32 = pieces.iter().map(|(c, _)| c.w * c.h).sum();
-        assert!((area - rect.w * rect.h).abs() < 1.0, "tiles cover the whole image");
+        assert!(
+            (area - rect.w * rect.h).abs() < 1.0,
+            "tiles cover the whole image"
+        );
     }
 
     #[test]
@@ -1135,7 +1166,10 @@ mod image_piece_tests {
         assert!(detect_image_pieces_from_rgba(&[], 200, 100, rect, &[], 16).is_empty());
         let img = canvas(200, 100, [10, 10, 10]);
         // A flat image has no shapes, so it falls back to tiles.
-        assert_eq!(detect_image_pieces_from_rgba(&img, 200, 100, rect, &[], 16).len(), 2);
+        assert_eq!(
+            detect_image_pieces_from_rgba(&img, 200, 100, rect, &[], 16).len(),
+            2
+        );
         assert!(detect_image_pieces_from_rgba(&img, 200, 100, rect, &[], 0).is_empty());
         let nan = Rect::new(0.0, 0.0, f32::NAN, 100.0);
         assert!(detect_image_pieces_from_rgba(&img, 200, 100, nan, &[], 16).is_empty());
@@ -1172,11 +1206,18 @@ mod image_piece_tests {
         let mut px = canvas(w, h, [240, 240, 240]);
         disc(&mut px, w, 80.0, 80.0, 30.0, [200, 40, 40]);
         disc(&mut px, w, 260.0, 160.0, 30.0, [40, 40, 200]);
-        let added = manifest.populate_missing_container_cells(|cid| (cid == 7).then_some((px.as_slice(), w, h)));
+        let added = manifest
+            .populate_missing_container_cells(|cid| (cid == 7).then_some((px.as_slice(), w, h)));
         assert_eq!(added, 2);
-        assert!(manifest.objects.iter().skip(1).all(|o| o.parent_id == Some(7)
-            && o.mapping_id == "image-pieces"
-            && o.sprite_source_id == Some(7)
-            && !o.is_melee_bar()));
+        assert!(
+            manifest
+                .objects
+                .iter()
+                .skip(1)
+                .all(|o| o.parent_id == Some(7)
+                    && o.mapping_id == "image-pieces"
+                    && o.sprite_source_id == Some(7)
+                    && !o.is_melee_bar())
+        );
     }
 }

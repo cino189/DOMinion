@@ -1,27 +1,27 @@
 mod draw;
-mod gamepad;
 mod fighter_sprites;
+mod gamepad;
 mod menu;
 mod render;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use dom_fighter_capture::{run_capture, CaptureArgs};
+use dom_fighter_capture::{CaptureArgs, run_capture};
 use dom_fighter_core::{
-    Department, MatchState, RawInput, Rect as CoreRect, RoundPhase, StageManifest, FIXED_DT,
-    MAX_PLAYERS,
+    Department, FIXED_DT, MAX_PLAYERS, MatchState, RawInput, Rect as CoreRect, RoundPhase,
+    StageManifest,
 };
-use draw::{max_texture_side, rgb, upload_texture, Fonts};
-use image::{imageops::FilterType, DynamicImage, RgbaImage};
+use draw::{Fonts, max_texture_side, rgb, upload_texture};
+use fighter_sprites::FighterSprites;
+use gamepad::Gamepads;
+use image::{DynamicImage, RgbaImage, imageops::FilterType};
 use macroquad::miniquad;
 use macroquad::prelude::{
-    clear_background, is_key_down, is_key_pressed, next_frame, request_new_screen_size,
-    screen_dpi_scale, screen_height, screen_width, KeyCode, Rect,
+    KeyCode, Rect, clear_background, is_key_down, is_key_pressed, next_frame,
+    request_new_screen_size, screen_dpi_scale, screen_height, screen_width,
 };
-use gamepad::Gamepads;
-use fighter_sprites::FighterSprites;
 use menu::{GameMode, Menu, MenuInput, MenuOutcome};
-use render::{draw_match, StageTextures};
+use render::{StageTextures, draw_match};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
@@ -443,8 +443,7 @@ impl DomFighterApp {
         let cycle_keys = [KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7];
         for (slot, dept) in departments.iter_mut().enumerate() {
             // Shift + F4 also cycles P2.
-            if pressed(&cycle_keys[slot..=slot])
-                || (slot == 1 && shift && pressed(&[KeyCode::F4]))
+            if pressed(&cycle_keys[slot..=slot]) || (slot == 1 && shift && pressed(&[KeyCode::F4]))
             {
                 *dept = cycle_dept(*dept);
                 restart = true;
@@ -522,7 +521,13 @@ impl DomFighterApp {
         if let Some(menu) = &self.menu {
             self.accumulator = 0.0;
             let title = &self.state.manifest.title;
-            menu.draw(&self.fonts, screen, &self.textures, title, self.gamepads.seated());
+            menu.draw(
+                &self.fonts,
+                screen,
+                &self.textures,
+                title,
+                self.gamepads.seated(),
+            );
             return;
         }
 

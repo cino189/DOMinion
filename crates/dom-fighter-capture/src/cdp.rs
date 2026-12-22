@@ -1,11 +1,11 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 use tungstenite::stream::MaybeTlsStream;
-use tungstenite::{connect, Message, WebSocket};
+use tungstenite::{Message, WebSocket, connect};
 use url::Url;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -226,10 +226,7 @@ impl CdpSession {
         if let Some(exc) = res.get("exceptionDetails") {
             bail!("JS evaluation threw an exception in page: {exc}");
         }
-        Ok(res
-            .pointer("/result/value")
-            .cloned()
-            .unwrap_or(Value::Null))
+        Ok(res.pointer("/result/value").cloned().unwrap_or(Value::Null))
     }
 
     pub fn capture_viewport_png_bytes(&mut self) -> Result<Vec<u8>> {
@@ -299,7 +296,13 @@ mod tests {
 
     #[test]
     fn chunked_body_with_bogus_lengths_does_not_panic() {
-        for raw in ["ffff\r\nshort", "zz\r\nabc", "3\r\nab", "2;ext=1\r\nok\r\n0\r\n\r\n", ""] {
+        for raw in [
+            "ffff\r\nshort",
+            "zz\r\nabc",
+            "3\r\nab",
+            "2;ext=1\r\nok\r\n0\r\n\r\n",
+            "",
+        ] {
             let _ = decode_chunked_body(raw.as_bytes());
         }
         assert_eq!(decode_chunked_body(b"2;ext=1\r\nok\r\n0\r\n\r\n"), b"ok");

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use clap::Parser;
-use dom_fighter_capture::{run_capture, CaptureArgs};
+use dom_fighter_capture::{CaptureArgs, run_capture};
 
 #[derive(Debug, Parser)]
 #[command(

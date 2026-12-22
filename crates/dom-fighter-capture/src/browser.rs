@@ -1,4 +1,4 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use std::env;
 use std::fs;
 use std::net::TcpListener;
@@ -162,7 +162,10 @@ impl ManagedBrowser {
                         .join("cache"),
                     BrowserExecutable::Native(_) => env::temp_dir(),
                 };
-                let dir = base.join(format!("dom-fighter-headless-{}-{port}", std::process::id()));
+                let dir = base.join(format!(
+                    "dom-fighter-headless-{}-{port}",
+                    std::process::id()
+                ));
                 fs::create_dir_all(&dir)?;
                 temp_profile_dir = Some(dir.clone());
                 dir
@@ -200,7 +203,10 @@ impl ManagedBrowser {
 
         cmd.arg(format!("--remote-debugging-port={port}"))
             .arg("--remote-allow-origins=*")
-            .arg(format!("--user-data-dir={}", container_profile_arg.display()))
+            .arg(format!(
+                "--user-data-dir={}",
+                container_profile_arg.display()
+            ))
             .arg("--no-first-run")
             .arg("--no-default-browser-check")
             .arg(format!("--window-size={},{}", viewport.0, viewport.1));
@@ -212,8 +218,10 @@ impl ManagedBrowser {
                 .arg("--mute-audio");
         }
 
-        let stderr_log_path =
-            env::temp_dir().join(format!("dom-fighter-browser-{}-{port}.log", std::process::id()));
+        let stderr_log_path = env::temp_dir().join(format!(
+            "dom-fighter-browser-{}-{port}.log",
+            std::process::id()
+        ));
         let stderr_file = fs::File::create(&stderr_log_path)
             .context("failed to create temporary browser stderr log")?;
         let stdout_file = stderr_file.try_clone()?;

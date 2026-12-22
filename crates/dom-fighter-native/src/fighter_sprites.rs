@@ -4,16 +4,16 @@
 //! working directory. Each atlas is a grid of cells; every cell shares one anchor point (the
 //! fighter's feet), so drawing a frame is "put the cell's anchor on `FighterState::pos`".
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use dom_fighter_core::fighter::{
     Department, Facing, FighterState, FighterStatus, Pose, VARIANT_COUNT,
 };
 use image::RgbaImage;
-use macroquad::prelude::{vec2, Rect, Texture2D, Vec2};
+use macroquad::prelude::{Rect, Texture2D, Vec2, vec2};
 use serde::Deserialize;
 use std::collections::HashMap;
 
-use crate::draw::{rgb, textured_rect, upload_texture, RectExt, WHITE};
+use crate::draw::{RectExt, WHITE, rgb, textured_rect, upload_texture};
 use crate::render::StageTransform;
 
 const MANIFEST_JSON: &str = include_str!("../../../assets/sprites/manifest.json");
@@ -139,11 +139,14 @@ fn decode_atlas(manifest: &Manifest, ch: &Character) -> Result<DecodedAtlas> {
     let dept = Department::from_slug(&ch.department)
         .ok_or_else(|| anyhow!("unknown department '{}'", ch.department))?;
     if ch.variant == 0 || ch.variant > VARIANT_COUNT {
-        return Err(anyhow!("variant {} is out of range 1..={VARIANT_COUNT}", ch.variant));
+        return Err(anyhow!(
+            "variant {} is out of range 1..={VARIANT_COUNT}",
+            ch.variant
+        ));
     }
     let variant = ch.variant - 1;
-    let bytes = embedded_atlas(&ch.file)
-        .ok_or_else(|| anyhow!("atlas '{}' is not embedded", ch.file))?;
+    let bytes =
+        embedded_atlas(&ch.file).ok_or_else(|| anyhow!("atlas '{}' is not embedded", ch.file))?;
     let rgba = image::load_from_memory(bytes)
         .with_context(|| format!("decoding {}", ch.file))?
         .into_rgba8();
@@ -163,10 +166,7 @@ fn decode_atlas(manifest: &Manifest, ch: &Character) -> Result<DecodedAtlas> {
         .iter()
         .map(|fr| {
             let [x, y, cw, chh] = fr.cell_rect_px;
-            let uv = Rect::from_min_max(
-                vec2(x / w, y / h),
-                vec2((x + cw) / w, (y + chh) / h),
-            );
+            let uv = Rect::from_min_max(vec2(x / w, y / h), vec2((x + cw) / w, (y + chh) / h));
             (fr.name.as_str(), uv)
         })
         .collect();
@@ -221,7 +221,13 @@ impl FighterSprites {
         for (key, ch) in &manifest.characters {
             let loaded = decode_atlas(&manifest, ch).and_then(|atlas| {
                 let texture = upload_texture(&atlas.image, true)?;
-                Ok((atlas.key, DepartmentSprites { texture, animations: atlas.animations }))
+                Ok((
+                    atlas.key,
+                    DepartmentSprites {
+                        texture,
+                        animations: atlas.animations,
+                    },
+                ))
             });
             match loaded {
                 Ok((key, sprites)) => {
@@ -242,13 +248,7 @@ impl FighterSprites {
 
     /// Draws `f` in `pose`. Returns `false` (drawing nothing) when this department has no art,
     /// so the caller can fall back to the procedural fighter.
-    pub fn draw(
-        &self,
-        tf: &StageTransform,
-        f: &FighterState,
-        pose: Pose,
-        flash: bool,
-    ) -> bool {
+    pub fn draw(&self, tf: &StageTransform, f: &FighterState, pose: Pose, flash: bool) -> bool {
         let Some(dept) = self.sprites_for(f) else {
             return false;
         };
@@ -297,11 +297,7 @@ impl FighterSprites {
             vec2(self.cell_size.x * px, self.cell_size.y * px * squash),
         );
 
-        let tint = if flash {
-            rgb(255, 140, 140)
-        } else {
-            WHITE
-        };
+        let tint = if flash { rgb(255, 140, 140) } else { WHITE };
         textured_rect(&dept.texture, rect, uv, tint);
         true
     }
@@ -336,7 +332,8 @@ mod tests {
             for (name, ch) in &manifest.characters {
                 let manifest = &manifest;
                 scope.spawn(move || {
-                    let atlas = decode_atlas(manifest, ch).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+                    let atlas =
+                        decode_atlas(manifest, ch).unwrap_or_else(|e| panic!("{name}: {e:#}"));
                     for pose in ALL_POSES {
                         let anim = atlas
                             .animations
@@ -364,9 +361,15 @@ mod tests {
                 let ch = manifest
                     .characters
                     .values()
-                    .find(|ch| Department::from_slug(&ch.department) == Some(dept) && ch.variant == v)
+                    .find(|ch| {
+                        Department::from_slug(&ch.department) == Some(dept) && ch.variant == v
+                    })
                     .unwrap_or_else(|| panic!("{dept:?} has no version {v}"));
-                assert!(embedded_atlas(&ch.file).is_some(), "{} is not embedded", ch.file);
+                assert!(
+                    embedded_atlas(&ch.file).is_some(),
+                    "{} is not embedded",
+                    ch.file
+                );
             }
         }
     }

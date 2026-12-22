@@ -1,10 +1,10 @@
 use crate::ai::AiController;
 use crate::config::ObjectRole;
 use crate::fighter::{
-    move_spec_for, prop_size_damage_factor, Department, Facing, FighterState, FighterStatus,
-    HeldProp, HeldPropKind, MoveKind, MoveSpec, CARRY_MIN_FRAMES, COMPLIANCE_TRAINING_FRAMES,
-    AD_POPUP_FRAMES, MAX_CARRY_FRAMES, MAX_THROW_CHARGE_FRAMES, SALES_CONFUSION_FRAMES, is_perfect_throw_power,
-    throw_power_for_frames,
+    AD_POPUP_FRAMES, CARRY_MIN_FRAMES, COMPLIANCE_TRAINING_FRAMES, Department, Facing,
+    FighterState, FighterStatus, HeldProp, HeldPropKind, MAX_CARRY_FRAMES, MAX_THROW_CHARGE_FRAMES,
+    MoveKind, MoveSpec, SALES_CONFUSION_FRAMES, is_perfect_throw_power, move_spec_for,
+    prop_size_damage_factor, throw_power_for_frames,
 };
 
 /// Impact speed (px/s) at which a thrown prop deals its nominal damage/knockback.
@@ -425,8 +425,12 @@ impl MatchState {
         for (slot, &dept) in departments.iter().enumerate() {
             if slot == self.fighters.len() {
                 // `start_round` below puts it on its spawn point.
-                self.fighters
-                    .push(FighterState::new(slot as u8, dept, Vec2::ZERO, Facing::Right));
+                self.fighters.push(FighterState::new(
+                    slot as u8,
+                    dept,
+                    Vec2::ZERO,
+                    Facing::Right,
+                ));
             }
             let f = &mut self.fighters[slot];
             f.department = dept;
@@ -771,7 +775,8 @@ impl MatchState {
                             let hit_speed = effective_speed.max(approach_px);
                             let dir = if pre_vel.x.abs() > 5.0 {
                                 pre_vel.x.signum()
-                            } else if self.fighters[enemy_slot].pos.x >= self.objects[idx].dynamic_pos.x
+                            } else if self.fighters[enemy_slot].pos.x
+                                >= self.objects[idx].dynamic_pos.x
                             {
                                 1.0
                             } else {
@@ -783,7 +788,8 @@ impl MatchState {
                                 self.objects[idx].data.rect.h,
                             ));
                             let dmg = ((hit_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
-                            let kb = (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
+                            let kb =
+                                (hit_speed * 0.46 * (0.80 + 0.25 * size_mult)).clamp(170.0, 460.0);
                             let shatter = hit_speed > 540.0;
                             let hb = Hitbox {
                                 rect: prop_rect.expand(16.0),
@@ -817,7 +823,8 @@ impl MatchState {
                                 self.objects[idx].data.rect.w,
                                 self.objects[idx].data.rect.h,
                             ));
-                            let dmg = ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
+                            let dmg =
+                                ((effective_speed * 0.082) * mass * size_mult).clamp(16.0, 128.0);
                             let kb = (effective_speed * 0.46 * (0.80 + 0.25 * size_mult))
                                 .clamp(170.0, 460.0);
                             let shatter = effective_speed > 540.0;
@@ -905,9 +912,7 @@ impl MatchState {
                 .map(|o| (self.fighters[o].pos.x - f.pos.x, self.distance(slot, o)))
                 .min_by(|a, b| {
                     let off_side = |dx: f32| axis == 0.0 || dx * axis <= 0.0;
-                    off_side(a.0)
-                        .cmp(&off_side(b.0))
-                        .then(a.1.total_cmp(&b.1))
+                    off_side(a.0).cmp(&off_side(b.0)).then(a.1.total_cmp(&b.1))
                 });
             if let Some((dx, _)) = nearest.filter(|(dx, _)| dx.abs() > 4.0) {
                 self.fighters[slot].facing = if dx >= 0.0 {
@@ -1342,7 +1347,11 @@ impl MatchState {
         let tpos = self.fighters[target].pos;
         let theight = self.fighters[target].department.stats().height;
         // "Their side": away from the owner, unless the target is backed into a wall.
-        let away = if tpos.x >= self.fighters[owner].pos.x { 1.0 } else { -1.0 };
+        let away = if tpos.x >= self.fighters[owner].pos.x {
+            1.0
+        } else {
+            -1.0
+        };
         let variant_base = (self.rng.next_u32() % 4) as u8;
 
         for i in 0..AD_POPUP_COUNT {
@@ -1361,8 +1370,10 @@ impl MatchState {
             };
             let half = size * 0.5;
             let pos = Vec2::new(
-                pos.x.clamp(half.x + 4.0, (arena_w - half.x - 4.0).max(half.x + 4.0)),
-                pos.y.clamp(half.y + 4.0, (floor_y - half.y).max(half.y + 4.0)),
+                pos.x
+                    .clamp(half.x + 4.0, (arena_w - half.x - 4.0).max(half.x + 4.0)),
+                pos.y
+                    .clamp(half.y + 4.0, (floor_y - half.y).max(half.y + 4.0)),
             );
             // Stagger the expiry a little so they don't all vanish on the same frame.
             let ttl = AD_POPUP_FRAMES + i as u16 * 8;
@@ -1472,12 +1483,20 @@ impl MatchState {
     /// grabbable, throwable, and a hazard to the other fighter while flying fast.
     fn spawn_ad_debris(&mut self, center: Vec2, size: Vec2, vel: Vec2, spin: f32, owner: u8) {
         let id = self.next_ad_debris_id;
-        self.next_ad_debris_id = self.next_ad_debris_id.wrapping_add(1).max(AD_DEBRIS_ID_BASE);
+        self.next_ad_debris_id = self
+            .next_ad_debris_id
+            .wrapping_add(1)
+            .max(AD_DEBRIS_ID_BASE);
         let data = ArenaObject {
             id,
             mapping_id: AD_DEBRIS_MAPPING_ID.to_string(),
             role: ObjectRole::ProjectileAmmo,
-            rect: Rect::new(center.x - size.x * 0.5, center.y - size.y * 0.5, size.x, size.y),
+            rect: Rect::new(
+                center.x - size.x * 0.5,
+                center.y - size.y * 0.5,
+                size.x,
+                size.y,
+            ),
             sprite_path: None,
             parent_id: None,
             sprite_source_id: None,
@@ -1517,7 +1536,8 @@ impl MatchState {
         obj.angular_vel = spin;
         obj.hazard_owner = Some(owner);
         self.objects.push(obj);
-        self.physics.spawn_loose_prop(id, center, size, 0.8, vel, spin);
+        self.physics
+            .spawn_loose_prop(id, center, size, 0.8, vel, spin);
     }
 
     /// Whether any fighter is using object `id` as a platform.
@@ -1720,8 +1740,16 @@ impl MatchState {
         let pos = self.fighters[slot].pos;
         let power = throw_power_for_frames(frames);
         let perfect = is_perfect_throw_power(power);
-        let speed_mult = if perfect { PERFECT_THROW_SPEED_MULT } else { 1.0 };
-        let dmg_mult = if perfect { PERFECT_THROW_DAMAGE_MULT } else { 1.0 };
+        let speed_mult = if perfect {
+            PERFECT_THROW_SPEED_MULT
+        } else {
+            1.0
+        };
+        let dmg_mult = if perfect {
+            PERFECT_THROW_DAMAGE_MULT
+        } else {
+            1.0
+        };
 
         let v = &mut self.fighters[victim];
         v.status = FighterStatus::Knockdown { frames_left: 150 };
@@ -1813,7 +1841,11 @@ impl MatchState {
         self.screen_shake = self.screen_shake.max(9.0);
         self.spawn_sparks(crash_pt, ParticleKind::HitSpark, 16);
         self.spawn_dust(self.fighters[slot].pos, 10);
-        let tag = if hit_wall { "WALL SPLAT!" } else { "RESTRUCTURED!" };
+        let tag = if hit_wall {
+            "WALL SPLAT!"
+        } else {
+            "RESTRUCTURED!"
+        };
         let dmg_i = dmg.round() as i32;
         self.spawn_callout(
             Vec2::new(crash_pt.x, crash_pt.y - 40.0),
@@ -1987,9 +2019,17 @@ impl MatchState {
         // settled on impact from the speed the prop actually hits with (see `thrown_prop_impact`),
         // so `damage`/`knockback` here are the values at THROW_REFERENCE_SPEED. A throw released in
         // the perfect zone at the top of the meter flies faster and gets a flat damage bonus.
-        let speed_mult = if perfect { PERFECT_THROW_SPEED_MULT } else { 1.0 };
+        let speed_mult = if perfect {
+            PERFECT_THROW_SPEED_MULT
+        } else {
+            1.0
+        };
         let mass_mult = (scaled_mass / 1.5).powf(0.3).clamp(0.8, 1.3);
-        let perfect_mult = if perfect { PERFECT_THROW_DAMAGE_MULT } else { 1.0 };
+        let perfect_mult = if perfect {
+            PERFECT_THROW_DAMAGE_MULT
+        } else {
+            1.0
+        };
         // A thrown container hits harder for every item still sealed inside it.
         let cargo_mult = 1.0 + 0.04 * cargo.min(15) as f32;
         let dmg = base_dmg * mass_mult * perfect_mult * cargo_mult * dmg_mult;
@@ -2521,9 +2561,7 @@ impl MatchState {
             d.status = FighterStatus::Knockdown { frames_left: 42 };
             return;
         }
-        d.status = FighterStatus::Carried {
-            by: attacker as u8,
-        };
+        d.status = FighterStatus::Carried { by: attacker as u8 };
         d.grounded = false;
         d.standing_on_object = None;
         // Lift right away (the carried fighter's own step keeps them there).
@@ -2557,7 +2595,13 @@ impl MatchState {
                     ..
                 } = proj.visual;
                 if container {
-                    self.burst_container_cargo(object_id, proj.pos, visual_size, proj.vel, proj.owner_slot);
+                    self.burst_container_cargo(
+                        object_id,
+                        proj.pos,
+                        visual_size,
+                        proj.vel,
+                        proj.owner_slot,
+                    );
                 }
                 continue;
             }
@@ -2658,7 +2702,13 @@ impl MatchState {
                     8,
                 );
                 if container {
-                    self.burst_container_cargo(object_id, at, visual_size, proj.vel, proj.owner_slot);
+                    self.burst_container_cargo(
+                        object_id,
+                        at,
+                        visual_size,
+                        proj.vel,
+                        proj.owner_slot,
+                    );
                 }
                 continue;
             }
@@ -2991,7 +3041,10 @@ impl MatchState {
         let children = self.sealed_children(parent_id);
         for &idx in &children {
             let raw = self.objects[idx].data.rect;
-            let size = Vec2::new((raw.w * kx).clamp(14.0, 175.0), (raw.h * ky).clamp(11.0, 120.0));
+            let size = Vec2::new(
+                (raw.w * kx).clamp(14.0, 175.0),
+                (raw.h * ky).clamp(11.0, 120.0),
+            );
             let rel = raw.center() - parent_c;
             let center = Vec2::new(
                 (at.x + rel.x * kx).clamp(20.0, (arena_w - 20.0).max(20.0)),
@@ -3031,7 +3084,14 @@ impl MatchState {
     }
 
     /// Turns contained object `idx` into a loose, grabbable Box2D prop at `center`.
-    fn drop_child_as_loose_prop(&mut self, idx: usize, center: Vec2, size: Vec2, vel: Vec2, spin: f32) {
+    fn drop_child_as_loose_prop(
+        &mut self,
+        idx: usize,
+        center: Vec2,
+        size: Vec2,
+        vel: Vec2,
+        spin: f32,
+    ) {
         let oid = self.objects[idx].data.id;
         let raw = self.objects[idx].data.rect;
         let mass = (self.objects[idx].data.physics.mass
@@ -3050,7 +3110,8 @@ impl MatchState {
         obj.data.role = ObjectRole::ProjectileAmmo;
         obj.data.physics.solid = false;
         obj.data.physics.detach_on_grab = true;
-        self.physics.spawn_loose_prop(oid, center, size, mass, vel, spin);
+        self.physics
+            .spawn_loose_prop(oid, center, size, mass, vel, spin);
     }
 
     fn check_round_end(&mut self) {
@@ -3428,7 +3489,11 @@ fn thrown_prop_impact(
 
     ThrownImpact {
         damage: if damage.is_finite() { damage } else { 6.0 },
-        knockback: if knockback.is_finite() { knockback } else { 0.0 },
+        knockback: if knockback.is_finite() {
+            knockback
+        } else {
+            0.0
+        },
         lift,
         knockdown,
         zone,
@@ -3487,12 +3552,32 @@ mod thrown_impact_tests {
 
     #[test]
     fn faster_impacts_hit_harder() {
-        let slow = hit(&card(Vec2::new(300.0, 0.0), 450.0), SQUARE, false, Facing::Left);
-        let fast = hit(&card(Vec2::new(950.0, 0.0), 450.0), SQUARE, false, Facing::Left);
-        assert!(fast.damage > slow.damage * 2.0, "{} vs {}", fast.damage, slow.damage);
+        let slow = hit(
+            &card(Vec2::new(300.0, 0.0), 450.0),
+            SQUARE,
+            false,
+            Facing::Left,
+        );
+        let fast = hit(
+            &card(Vec2::new(950.0, 0.0), 450.0),
+            SQUARE,
+            false,
+            Facing::Left,
+        );
+        assert!(
+            fast.damage > slow.damage * 2.0,
+            "{} vs {}",
+            fast.damage,
+            slow.damage
+        );
         assert!(fast.knockback > slow.knockback);
         // A lob that is falling fast counts its vertical speed too.
-        let falling = hit(&card(Vec2::new(150.0, 800.0), 450.0), SQUARE, false, Facing::Left);
+        let falling = hit(
+            &card(Vec2::new(150.0, 800.0), 450.0),
+            SQUARE,
+            false,
+            Facing::Left,
+        );
         assert!(falling.damage > slow.damage * 1.5);
     }
 
@@ -3518,7 +3603,10 @@ mod thrown_impact_tests {
         let brick = hit(&card(v, 450.0), SQUARE, false, Facing::Left);
         let blade = hit(&card(v, 450.0), Vec2::new(150.0, 30.0), false, Facing::Left);
         assert!(blade.damage > brick.damage, "thin cards cut deeper");
-        assert!(brick.knockback > blade.knockback, "blunt props push further");
+        assert!(
+            brick.knockback > blade.knockback,
+            "blunt props push further"
+        );
 
         let mut spear = card(v, 450.0);
         let bar = Vec2::new(20.0, 110.0);

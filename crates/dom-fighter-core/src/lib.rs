@@ -11,10 +11,10 @@ pub use config::{ElementMapping, MappingConfig, ObjectRole};
 pub use fighter::{
     Department, Facing, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
 };
-pub use input::{BufferedAction, InputBuffer, RawInput, INPUT_BUFFER_FRAMES};
+pub use input::{BufferedAction, INPUT_BUFFER_FRAMES, InputBuffer, RawInput};
 pub use manifest::{ArenaObject, StageManifest, StageSource};
 pub use math::{Hitbox, Hurtbox, Rect, Vec2};
-pub use sim::{DomFragment, MatchState, RoundPhase, FIXED_DT, FIXED_HZ, MAX_PLAYERS};
+pub use sim::{DomFragment, FIXED_DT, FIXED_HZ, MAX_PLAYERS, MatchState, RoundPhase};
 
 #[cfg(test)]
 mod tests {
@@ -217,14 +217,21 @@ mod tests {
     fn marketing_limited_time_offer_covers_the_opponent_then_expires() {
         let mut state = marketing_popups_up();
         assert_eq!(state.ad_popups.len(), 3);
-        assert!(state.ad_popups.iter().all(|p| p.owner == 0 && p.target == 1));
+        assert!(
+            state
+                .ad_popups
+                .iter()
+                .all(|p| p.owner == 0 && p.target == 1)
+        );
         // One is stuck over P2 and follows them around; the others sit on P2's side.
         let stuck = state.ad_popups.iter().find(|p| p.follow.is_some()).unwrap();
         assert!(stuck.rect().intersects(state.fighters[1].body_rect()));
-        assert!(state
-            .ad_popups
-            .iter()
-            .all(|p| p.pos.x > state.fighters[0].pos.x + 100.0));
+        assert!(
+            state
+                .ad_popups
+                .iter()
+                .all(|p| p.pos.x > state.fighters[0].pos.x + 100.0)
+        );
         let walk_right = RawInput {
             right: true,
             ..Default::default()
@@ -259,7 +266,12 @@ mod tests {
         for _ in 0..30 {
             state.tick(RawInput::default(), RawInput::default());
         }
-        assert!(state.ad_popups.iter().any(|p| p.follow.is_some() && p.hp == 1));
+        assert!(
+            state
+                .ad_popups
+                .iter()
+                .any(|p| p.follow.is_some() && p.hp == 1)
+        );
         state.tick(RawInput::default(), light);
         for _ in 0..30 {
             if state.ad_popups.iter().all(|p| p.follow.is_none()) {
@@ -271,7 +283,11 @@ mod tests {
         // The pieces fly off as P2's debris: the ones still flying fast can hit Marketing.
         let debris = ad_debris(&state);
         assert_eq!(debris.len(), 3);
-        assert!(debris.iter().all(|o| o.dislodged && o.hazard_owner != Some(0)));
+        assert!(
+            debris
+                .iter()
+                .all(|o| o.dislodged && o.hazard_owner != Some(0))
+        );
         assert!(debris.iter().any(|o| o.hazard_owner == Some(1)));
 
         // Once it settles, P2 can pick a piece up like any other prop.
@@ -289,7 +305,9 @@ mod tests {
             },
         );
         state.tick(RawInput::default(), RawInput::default());
-        let held = state.fighters[1].held_prop.expect("P2 picked up pop-up debris");
+        let held = state.fighters[1]
+            .held_prop
+            .expect("P2 picked up pop-up debris");
         assert!(sim::is_ad_debris_id(held.object_id));
 
         // Debris doesn't survive into the next round.
@@ -514,7 +532,8 @@ mod tests {
             background_path: "background.png".to_string(),
             objects,
         };
-        let mut state = MatchState::new(manifest, Department::Engineering, Department::Sales, false);
+        let mut state =
+            MatchState::new(manifest, Department::Engineering, Department::Sales, false);
         state.phase = RoundPhase::Fighting;
         let floor_y = state.effective_floor_y();
         state.fighters[0].pos = Vec2::new(510.0, floor_y);
@@ -544,7 +563,8 @@ mod tests {
             objects: Vec::new(),
             ..sample_manifest()
         };
-        let mut state = MatchState::new(manifest, Department::Engineering, Department::Sales, false);
+        let mut state =
+            MatchState::new(manifest, Department::Engineering, Department::Sales, false);
         state.phase = RoundPhase::Fighting;
         state.tick(
             RawInput {
@@ -617,13 +637,19 @@ mod tests {
             },
             RawInput::default(),
         );
-        let held = state.fighters[0].held_prop.expect("Finance lifts the table");
+        let held = state.fighters[0]
+            .held_prop
+            .expect("Finance lifts the table");
         assert_eq!(held.kind, HeldPropKind::Container);
         assert_eq!(held.object_id, 10);
         assert!(held.size.x <= 200.0 && held.size.y <= 140.0);
         // The table is gone from the page but its cells ride along, still sealed inside.
         assert!(!state.objects[0].intact);
-        assert!(state.objects[1..].iter().all(|o| o.locked_in_parent && o.intact));
+        assert!(
+            state.objects[1..]
+                .iter()
+                .all(|o| o.locked_in_parent && o.intact)
+        );
 
         // Throw it at P2.
         state.tick(RawInput::default(), RawInput::default());
@@ -651,11 +677,16 @@ mod tests {
             state.tick(RawInput::default(), RawInput::default());
         }
         assert!(state.projectiles.is_empty());
-        assert!(state.fighters[1].hp < hp_before, "the thrown table should hit P2");
+        assert!(
+            state.fighters[1].hp < hp_before,
+            "the thrown table should hit P2"
+        );
         // Its contents burst out as loose, grabbable props.
-        assert!(state.objects[1..]
-            .iter()
-            .all(|o| o.intact && o.dislodged && !o.locked_in_parent));
+        assert!(
+            state.objects[1..]
+                .iter()
+                .all(|o| o.intact && o.dislodged && !o.locked_in_parent)
+        );
     }
 
     #[test]
@@ -917,7 +948,9 @@ mod tests {
 
     #[test]
     fn throw_meter_bounces_and_perfect_zone_throws_harder() {
-        use crate::fighter::{is_perfect_throw_power, throw_power_for_frames, MAX_THROW_CHARGE_FRAMES};
+        use crate::fighter::{
+            MAX_THROW_CHARGE_FRAMES, is_perfect_throw_power, throw_power_for_frames,
+        };
         assert_eq!(throw_power_for_frames(0), 0.0);
         assert_eq!(throw_power_for_frames(MAX_THROW_CHARGE_FRAMES), 1.0);
         assert!(throw_power_for_frames(MAX_THROW_CHARGE_FRAMES + 10) < 0.8);
@@ -956,7 +989,9 @@ mod tests {
         }
         assert!(state.projectiles.is_empty(), "auto-threw at the top");
         assert_eq!(peak, 1.0);
-        let now = state.fighters[0].throw_charge_ratio().expect("still charging");
+        let now = state.fighters[0]
+            .throw_charge_ratio()
+            .expect("still charging");
         assert!(now < 0.8, "meter did not come back down: {now}");
 
         // Release when the meter first satisfies `stop`, return (speed, nominal damage).
@@ -977,7 +1012,10 @@ mod tests {
                 }
             }
             assert_eq!(state.projectiles.len(), 1);
-            (state.projectiles[0].vel.length(), state.projectiles[0].damage)
+            (
+                state.projectiles[0].vel.length(),
+                state.projectiles[0].damage,
+            )
         };
         let (strong_speed, strong_dmg) = throw_when(&|p| (0.86..0.92).contains(&p));
         let (perfect_speed, perfect_dmg) = throw_when(&is_perfect_throw_power);
@@ -1720,12 +1758,8 @@ mod tests {
             ],
         };
 
-        let mut state = MatchState::new(
-            manifest,
-            Department::Engineering,
-            Department::Sales,
-            false,
-        );
+        let mut state =
+            MatchState::new(manifest, Department::Engineering, Department::Sales, false);
         state.phase = RoundPhase::Fighting;
         let floor_y = state.effective_floor_y();
         state.fighters[0].pos = Vec2::new(290.0, floor_y);
@@ -1860,12 +1894,8 @@ mod tests {
             objects,
         };
 
-        let mut state = MatchState::new(
-            manifest,
-            Department::Engineering,
-            Department::Sales,
-            false,
-        );
+        let mut state =
+            MatchState::new(manifest, Department::Engineering, Department::Sales, false);
         state.phase = RoundPhase::Fighting;
         let floor_y = state.effective_floor_y();
 
@@ -1877,11 +1907,13 @@ mod tests {
             .map(|o| o.data.id)
             .collect();
         assert_eq!(child_ids.len(), 6);
-        assert!(state
-            .objects
-            .iter()
-            .filter(|o| o.data.parent_id == Some(10))
-            .all(|o| o.locked_in_parent && !o.dislodged));
+        assert!(
+            state
+                .objects
+                .iter()
+                .filter(|o| o.data.parent_id == Some(10))
+                .all(|o| o.locked_in_parent && !o.dislodged)
+        );
 
         // Pressing Grab next to the intact table cannot rip locked cells out prematurely
         state.fighters[0].pos = Vec2::new(515.0, 500.0);
@@ -2038,7 +2070,10 @@ mod tests {
         state.tick_players(&[]);
         assert!(matches!(
             state.phase,
-            RoundPhase::RoundOver { winner_slot: Some(1), .. }
+            RoundPhase::RoundOver {
+                winner_slot: Some(1),
+                ..
+            }
         ));
         assert_eq!(state.fighters[1].rounds_won, 1);
     }
@@ -2076,7 +2111,8 @@ mod tests {
 
     #[test]
     fn one_swing_hits_every_opponent_in_reach_but_a_grab_takes_one() {
-        let mut state = free_for_all(&[Department::Corporate, Department::Sales, Department::Sales]);
+        let mut state =
+            free_for_all(&[Department::Corporate, Department::Sales, Department::Sales]);
         let line_up = |state: &mut MatchState| {
             for (slot, x) in [(0, 500.0), (1, 548.0), (2, 550.0)] {
                 state.fighters[slot].pos.x = x;
@@ -2088,13 +2124,20 @@ mod tests {
             state.tick_players(&[press(|i| i.light = t == 0)]);
         }
         for slot in [1, 2] {
-            assert!(state.fighters[slot].hp < state.fighters[slot].max_hp, "P{}", slot + 1);
+            assert!(
+                state.fighters[slot].hp < state.fighters[slot].max_hp,
+                "P{}",
+                slot + 1
+            );
         }
 
         state.start_round();
         state.phase = RoundPhase::Fighting;
         for t in 0..20 {
-            if !matches!(state.fighters[0].status, FighterStatus::CarryingFighter { .. }) {
+            if !matches!(
+                state.fighters[0].status,
+                FighterStatus::CarryingFighter { .. }
+            ) {
                 line_up(&mut state);
             }
             state.tick_players(&[press(|i| i.special = t == 0)]);
@@ -2109,7 +2152,12 @@ mod tests {
 
     #[test]
     fn restart_can_change_the_number_of_players() {
-        let mut state = MatchState::new(sample_manifest(), Department::Sales, Department::Finance, true);
+        let mut state = MatchState::new(
+            sample_manifest(),
+            Department::Sales,
+            Department::Finance,
+            true,
+        );
         assert!(state.is_cpu(1));
         state.restart_with_players(&[Department::Sales; 4]);
         assert_eq!((state.fighters.len(), state.buffers.len()), (4, 4));

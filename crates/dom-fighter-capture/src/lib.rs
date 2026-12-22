@@ -1,11 +1,13 @@
 pub mod browser;
 pub mod cdp;
 
-use anyhow::{anyhow, bail, Context, Result};
-use browser::{default_persistent_profile_dir, discover_browser, ManagedBrowser};
-use cdp::{list_page_targets, CdpSession, CdpTargetInfo};
+use anyhow::{Context, Result, anyhow, bail};
+use browser::{ManagedBrowser, default_persistent_profile_dir, discover_browser};
+use cdp::{CdpSession, CdpTargetInfo, list_page_targets};
 use clap::Args;
-use dom_fighter_core::{ArenaObject, ElementMapping, MappingConfig, ObjectRole, Rect, StageManifest};
+use dom_fighter_core::{
+    ArenaObject, ElementMapping, MappingConfig, ObjectRole, Rect, StageManifest,
+};
 use image::Rgba;
 use serde::Deserialize;
 use serde_json::json;
@@ -144,8 +146,9 @@ fn normalize_target_url(target: &str) -> Result<(String, Option<PathBuf>)> {
 
     let candidate_path = Path::new(target);
     if candidate_path.exists() {
-        let abs = fs::canonicalize(candidate_path)
-            .with_context(|| format!("failed to resolve local path {}", candidate_path.display()))?;
+        let abs = fs::canonicalize(candidate_path).with_context(|| {
+            format!("failed to resolve local path {}", candidate_path.display())
+        })?;
         let file_url = Url::from_file_path(&abs)
             .map_err(|_| anyhow!("could not convert {} to file:// URL", abs.display()))?;
         return Ok((file_url.to_string(), Some(abs)));
@@ -1044,7 +1047,10 @@ fn capture_session_to_bundle(
                     &bar_mapping,
                     css_rect,
                     Some(rel_sprite),
-                    Some(format!("canvas.chart-bar[data-bar-index=\"{}\"]", bar_idx + 1)),
+                    Some(format!(
+                        "canvas.chart-bar[data-bar-index=\"{}\"]",
+                        bar_idx + 1
+                    )),
                     Some(format!("Chart Bar #{}", bar_idx + 1)),
                 ));
             }
@@ -1103,7 +1109,8 @@ pub fn detect_bitmap_chart_bars(
     rw: u32,
     rh: u32,
 ) -> Vec<DetectedBitmapBar> {
-    let fits = |start: u32, len: u32, max: u32| start.checked_add(len).is_some_and(|end| end <= max);
+    let fits =
+        |start: u32, len: u32, max: u32| start.checked_add(len).is_some_and(|end| end <= max);
     if rw < 60 || rh < 40 || !fits(rx, rw, img.width()) || !fits(ry, rh, img.height()) {
         return Vec::new();
     }
@@ -1249,7 +1256,12 @@ mod tests {
 
         let onestream_cfg = load_mapping_config(Some(&root.join("configs/onestream.json")))
             .expect("onestream.json");
-        assert!(onestream_cfg.mappings.iter().any(|m| m.id == "onestream-images"));
+        assert!(
+            onestream_cfg
+                .mappings
+                .iter()
+                .any(|m| m.id == "onestream-images")
+        );
     }
 
     #[test]
@@ -1279,8 +1291,7 @@ mod tests {
     fn normalizes_local_html_file_to_file_url() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let demo = root.join("assets/demo_dashboard.html");
-        let (url_str, local_path) =
-            normalize_target_url(demo.to_str().unwrap()).expect("file url");
+        let (url_str, local_path) = normalize_target_url(demo.to_str().unwrap()).expect("file url");
         assert!(url_str.starts_with("file:///"));
         assert!(local_path.unwrap().ends_with("assets/demo_dashboard.html"));
     }
@@ -1289,7 +1300,12 @@ mod tests {
     fn detects_individual_bars_inside_canvas_bar_chart_with_line_overlay() {
         let mut img = image::RgbaImage::from_pixel(420, 220, Rgba([31, 41, 55, 255]));
         // Paint 4 vertical blue bars with different heights
-        let bar_specs = [(40u32, 60u32, 36u32, 130u32), (110, 50, 36, 140), (180, 70, 36, 120), (250, 45, 36, 145)];
+        let bar_specs = [
+            (40u32, 60u32, 36u32, 130u32),
+            (110, 50, 36, 140),
+            (180, 70, 36, 120),
+            (250, 45, 36, 145),
+        ];
         for &(bx, by, bw, bh) in &bar_specs {
             for y in by..(by + bh) {
                 for x in bx..(bx + bw) {

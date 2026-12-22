@@ -1,20 +1,20 @@
 use crate::draw::{
-    convex_with_outline, fade, fill_and_stroke_rect, fill_circle, fill_convex, fill_rect, line, mono,
-    prop, rgb, rgba, rotated_quad, stroke_circle, stroke_rect, textured_quad, textured_rect,
-    with_alpha, Align, Border, Fonts, RectExt, Stroke, FULL_UV, WHITE,
+    Align, Border, FULL_UV, Fonts, RectExt, Stroke, WHITE, convex_with_outline, fade,
+    fill_and_stroke_rect, fill_circle, fill_convex, fill_rect, line, mono, prop, rgb, rgba,
+    rotated_quad, stroke_circle, stroke_rect, textured_quad, textured_rect, with_alpha,
 };
 use crate::fighter_sprites::FighterSprites;
+use dom_fighter_core::ObjectRole;
 use dom_fighter_core::fighter::{
-    Department, FighterState, FighterStatus, HeldProp, HeldPropKind, MoveKind, Pose,
-    COMPLIANCE_TRAINING_FRAMES, PERFECT_THROW_POWER, is_perfect_throw_power,
+    COMPLIANCE_TRAINING_FRAMES, Department, FighterState, FighterStatus, HeldProp, HeldPropKind,
+    MoveKind, PERFECT_THROW_POWER, Pose, is_perfect_throw_power,
 };
 use dom_fighter_core::math::{Rect as CoreRect, Vec2 as CoreVec2};
 use dom_fighter_core::sim::{
-    is_ad_debris_id, AdPopup, DomFragment, MatchState, ParticleKind, Projectile,
-    ProjectileVisual, RoundPhase, FIXED_HZ,
+    AdPopup, DomFragment, FIXED_HZ, MatchState, ParticleKind, Projectile, ProjectileVisual,
+    RoundPhase, is_ad_debris_id,
 };
-use dom_fighter_core::ObjectRole;
-use macroquad::prelude::{vec2, Color, Rect, Texture2D, Vec2};
+use macroquad::prelude::{Color, Rect, Texture2D, Vec2, vec2};
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 
@@ -51,9 +51,7 @@ impl StageTransform {
         shake_mag: f32,
         tick: u64,
     ) -> Self {
-        let scale = (avail.w / stage_w)
-            .min(avail.h / stage_h)
-            .max(0.1);
+        let scale = (avail.w / stage_w).min(avail.h / stage_h).max(0.1);
         let draw_w = stage_w * scale;
         let draw_h = stage_h * scale;
         let left = avail.center().x - draw_w * 0.5;
@@ -120,10 +118,7 @@ pub fn draw_match(
     line(
         floor_left,
         floor_right,
-        Stroke::new(
-            2.0 * tf.scale.max(0.6),
-            rgba(60, 190, 255, 85),
-        ),
+        Stroke::new(2.0 * tf.scale.max(0.6), rgba(60, 190, 255, 85)),
     );
 
     // 2. Cropped Static DOM Elements (Platforms, attached ProjectileAmmo, HazardProps) & Ghost Slots
@@ -159,9 +154,7 @@ pub fn draw_match(
             } else {
                 let fill = match obj.data.role {
                     ObjectRole::Platform => rgba(45, 70, 110, 210),
-                    ObjectRole::ProjectileAmmo => {
-                        rgba(50, 175, 145, 220)
-                    }
+                    ObjectRole::ProjectileAmmo => rgba(50, 175, 145, 220),
                     ObjectRole::HazardProp => rgba(125, 70, 65, 220),
                 };
                 fill_rect(screen_r, 4.0, fill);
@@ -175,18 +168,12 @@ pub fn draw_match(
                 line(
                     vec2(x0, y + 1.0),
                     vec2(x1, y + 1.0),
-                    Stroke::new(
-                        (4.5 * tf.scale).max(2.5),
-                        rgba(45, 195, 255, 65),
-                    ),
+                    Stroke::new((4.5 * tf.scale).max(2.5), rgba(45, 195, 255, 65)),
                 );
                 line(
                     vec2(x0, y),
                     vec2(x1, y),
-                    Stroke::new(
-                        (2.2 * tf.scale).max(1.4),
-                        rgba(115, 235, 255, 210),
-                    ),
+                    Stroke::new((2.2 * tf.scale).max(1.4), rgba(115, 235, 255, 210)),
                 );
             }
 
@@ -195,16 +182,10 @@ pub fn draw_match(
                 let pct = (obj.hp / obj.data.physics.max_hp).clamp(0.0, 1.0);
                 let bar_bg = Rect::from_min_size(
                     vec2(screen_r.left() + 4.0, screen_r.top() - 8.0 * tf.scale),
-                    vec2(
-                        (screen_r.w - 8.0).max(20.0),
-                        (5.0 * tf.scale).max(3.0),
-                    ),
+                    vec2((screen_r.w - 8.0).max(20.0), (5.0 * tf.scale).max(3.0)),
                 );
                 fill_rect(bar_bg, 2.0, rgba(0, 0, 0, 180));
-                let bar_fg = Rect::from_min_size(
-                    bar_bg.min(),
-                    vec2(bar_bg.w * pct, bar_bg.h),
-                );
+                let bar_fg = Rect::from_min_size(bar_bg.min(), vec2(bar_bg.w * pct, bar_bg.h));
                 fill_rect(bar_fg, 2.0, rgb(255, 115, 70));
             }
 
@@ -278,15 +259,7 @@ pub fn draw_match(
             Some(rgba(145, 230, 255, 155))
         };
         if let Some((tex, uv)) = textures.sprite_for(obj.data.id) {
-            draw_rotated_uv_quad(
-                tex,
-                center,
-                draw_size,
-                uv,
-                obj.rotation,
-                WHITE,
-                rim,
-            );
+            draw_rotated_uv_quad(tex, center, draw_size, uv, obj.rotation, WHITE, rim);
         } else {
             let fill = if is_ad_debris_id(obj.data.id) {
                 AD_DEBRIS_FILL
@@ -354,10 +327,30 @@ const AD_DEBRIS_FILL: Color = rgb(255, 232, 244);
 /// Ad copy and header colour for each pop-up variant.
 fn ad_popup_style(variant: u8) -> (&'static str, &'static str, &'static str, Color) {
     match variant % 4 {
-        0 => ("LIMITED TIME OFFER!", "50% OFF SYNERGY", "BUY NOW", rgb(235, 60, 120)),
-        1 => ("SUBSCRIBE NOW", "Join 10,000+ thought leaders", "SUBSCRIBE", rgb(70, 120, 235)),
-        2 => ("CONGRATULATIONS!", "You won a free webinar", "CLAIM", rgb(245, 160, 30)),
-        _ => ("DON'T MISS OUT", "Only 3 seats left!", "REGISTER", rgb(140, 70, 220)),
+        0 => (
+            "LIMITED TIME OFFER!",
+            "50% OFF SYNERGY",
+            "BUY NOW",
+            rgb(235, 60, 120),
+        ),
+        1 => (
+            "SUBSCRIBE NOW",
+            "Join 10,000+ thought leaders",
+            "SUBSCRIBE",
+            rgb(70, 120, 235),
+        ),
+        2 => (
+            "CONGRATULATIONS!",
+            "You won a free webinar",
+            "CLAIM",
+            rgb(245, 160, 30),
+        ),
+        _ => (
+            "DON'T MISS OUT",
+            "Only 3 seats left!",
+            "REGISTER",
+            rgb(140, 70, 220),
+        ),
     }
 }
 
@@ -419,7 +412,11 @@ fn draw_ad_popup(fonts: &Fonts, tf: &StageTransform, p: &AdPopup, tick: u64) {
     );
     let pad = close.w * 0.28;
     let x_stroke = Stroke::new((2.2 * s).max(1.3), rgba(40, 40, 50, a(255.0)));
-    line(close.min() + Vec2::splat(pad), close.max() - Vec2::splat(pad), x_stroke);
+    line(
+        close.min() + Vec2::splat(pad),
+        close.max() - Vec2::splat(pad),
+        x_stroke,
+    );
     line(
         vec2(close.right() - pad, close.top() + pad),
         vec2(close.left() + pad, close.bottom() - pad),
@@ -477,36 +474,12 @@ fn draw_ad_popup(fonts: &Fonts, tf: &StageTransform, p: &AdPopup, tick: u64) {
 pub(crate) fn department_palette(dept: Department) -> (Color, Color, Color) {
     match dept {
         // (primary outfit, accent/tie/visor, aura)
-        Department::Engineering => (
-            rgb(32, 46, 74),
-            rgb(65, 225, 255),
-            rgb(90, 240, 255),
-        ),
-        Department::Finance => (
-            rgb(28, 68, 52),
-            rgb(95, 240, 150),
-            rgb(245, 210, 85),
-        ),
-        Department::Sales => (
-            rgb(40, 62, 130),
-            rgb(255, 195, 55),
-            rgb(255, 160, 50),
-        ),
-        Department::HrLegal => (
-            rgb(54, 42, 62),
-            rgb(245, 85, 110),
-            rgb(200, 150, 255),
-        ),
-        Department::Corporate => (
-            rgb(30, 31, 38),
-            rgb(230, 190, 90),
-            rgb(255, 215, 120),
-        ),
-        Department::Marketing => (
-            rgb(215, 70, 45),
-            rgb(245, 245, 245),
-            rgb(255, 95, 160),
-        ),
+        Department::Engineering => (rgb(32, 46, 74), rgb(65, 225, 255), rgb(90, 240, 255)),
+        Department::Finance => (rgb(28, 68, 52), rgb(95, 240, 150), rgb(245, 210, 85)),
+        Department::Sales => (rgb(40, 62, 130), rgb(255, 195, 55), rgb(255, 160, 50)),
+        Department::HrLegal => (rgb(54, 42, 62), rgb(245, 85, 110), rgb(200, 150, 255)),
+        Department::Corporate => (rgb(30, 31, 38), rgb(230, 190, 90), rgb(255, 215, 120)),
+        Department::Marketing => (rgb(215, 70, 45), rgb(245, 245, 245), rgb(255, 95, 160)),
     }
 }
 
@@ -592,7 +565,13 @@ fn draw_fighter(
             vec2(foot_pt.x, foot_pt.y - 14.0 * s),
             vec2(body.h * 0.92, 26.0 * s),
         );
-        fill_and_stroke_rect(ko_rect, 6.0, main_fill, Stroke::new(2.0, accent_col), Border::Inside);
+        fill_and_stroke_rect(
+            ko_rect,
+            6.0,
+            main_fill,
+            Stroke::new(2.0, accent_col),
+            Border::Inside,
+        );
         return;
     }
 
@@ -839,17 +818,9 @@ const SPRITE_INK: Color = rgb(22, 18, 30);
 fn throw_power_palette(power: f32, perfect: bool, tick: u32) -> (Color, Color, Color) {
     if perfect {
         if (tick / 3).is_multiple_of(2) {
-            return (
-                rgb(255, 255, 255),
-                rgb(255, 224, 92),
-                rgb(212, 118, 22),
-            );
+            return (rgb(255, 255, 255), rgb(255, 224, 92), rgb(212, 118, 22));
         }
-        return (
-            rgb(255, 248, 196),
-            rgb(255, 152, 42),
-            rgb(176, 62, 18),
-        );
+        return (rgb(255, 248, 196), rgb(255, 152, 42), rgb(176, 62, 18));
     }
     let lerp = |a: Color, b: Color, t: f32| -> Color {
         Color::from_vec(a.to_vec().lerp(b.to_vec(), t.clamp(0.0, 1.0)))
@@ -897,7 +868,10 @@ fn draw_pixel_box(
     };
 
     // Ink drop shadow offset down-right by 1 pixel unit
-    fill_convex(&stepped(outer.offset(Vec2::splat(px * 0.9)), px), rgba(18, 14, 26, 130));
+    fill_convex(
+        &stepped(outer.offset(Vec2::splat(px * 0.9)), px),
+        rgba(18, 14, 26, 130),
+    );
     // Solid dark ink casing
     fill_convex(&stepped(outer, px), outline);
     // Metallic bevel base (shadow tone) then bright top/left bevel strips
@@ -918,11 +892,31 @@ fn draw_pixel_sparkle(center: Vec2, r: f32, px: f32, col: Color) {
     let ink_arm = r + px * 0.85;
     let arm_t = (px * 1.15).max(1.5);
     let ink_t = arm_t + px * 1.2;
-    fill_rect(Rect::from_center_size(center, vec2(ink_arm * 2.0, ink_t)), 0.0, SPRITE_INK);
-    fill_rect(Rect::from_center_size(center, vec2(ink_t, ink_arm * 2.0)), 0.0, SPRITE_INK);
-    fill_rect(Rect::from_center_size(center, vec2(r * 2.0, arm_t)), 0.0, col);
-    fill_rect(Rect::from_center_size(center, vec2(arm_t, r * 2.0)), 0.0, col);
-    fill_rect(Rect::from_center_size(center, Vec2::splat(arm_t * 1.05)), 0.0, WHITE);
+    fill_rect(
+        Rect::from_center_size(center, vec2(ink_arm * 2.0, ink_t)),
+        0.0,
+        SPRITE_INK,
+    );
+    fill_rect(
+        Rect::from_center_size(center, vec2(ink_t, ink_arm * 2.0)),
+        0.0,
+        SPRITE_INK,
+    );
+    fill_rect(
+        Rect::from_center_size(center, vec2(r * 2.0, arm_t)),
+        0.0,
+        col,
+    );
+    fill_rect(
+        Rect::from_center_size(center, vec2(arm_t, r * 2.0)),
+        0.0,
+        col,
+    );
+    fill_rect(
+        Rect::from_center_size(center, Vec2::splat(arm_t * 1.05)),
+        0.0,
+        WHITE,
+    );
 }
 
 /// Arcade pixel-art throw strength gauge, integrated max-power overdrive cap, and aim arrow,
@@ -943,26 +937,11 @@ fn draw_throw_indicator(
     let bar_h = 11.0 * s;
     let bar = Rect::from_center_size(bar_center, vec2(bar_w, bar_h));
     let (bevel_hi, bevel_lo, frame_ink) = if perfect {
-        (
-            rgb(255, 224, 96),
-            rgb(196, 98, 22),
-            SPRITE_INK,
-        )
+        (rgb(255, 224, 96), rgb(196, 98, 22), SPRITE_INK)
     } else {
-        (
-            rgb(112, 118, 144),
-            rgb(48, 50, 68),
-            SPRITE_INK,
-        )
+        (rgb(112, 118, 144), rgb(48, 50, 68), SPRITE_INK)
     };
-    draw_pixel_box(
-        bar,
-        px,
-        rgb(24, 20, 34),
-        bevel_hi,
-        bevel_lo,
-        frame_ink,
-    );
+    draw_pixel_box(bar, px, rgb(24, 20, 34), bevel_hi, bevel_lo, frame_ink);
 
     let inner = bar.shrink(px * 0.75);
     let fill_w = inner.w * power.clamp(0.0, 1.0);
@@ -989,18 +968,23 @@ fn draw_throw_indicator(
         let band_hi = (sr.h * 0.30).max(1.0);
         let band_lo = (sr.h * 0.24).max(1.0);
         fill_rect(sr, 0.0, s_mid);
-        fill_rect(Rect::from_min_max(sr.min(), vec2(sr.max().x, sr.top() + band_hi)), 0.0, s_hi);
-        fill_rect(Rect::from_min_max(vec2(sr.left(), sr.bottom() - band_lo), sr.max()), 0.0, s_lo);
+        fill_rect(
+            Rect::from_min_max(sr.min(), vec2(sr.max().x, sr.top() + band_hi)),
+            0.0,
+            s_hi,
+        );
+        fill_rect(
+            Rect::from_min_max(vec2(sr.left(), sr.bottom() - band_lo), sr.max()),
+            0.0,
+            s_lo,
+        );
     }
 
     // Crisp specular cap on the moving charge edge so the oscillating bar reads clearly.
     if fill_w > px && !perfect {
         let edge_x = (fill_right - px * 0.7).max(inner.left());
         fill_rect(
-            Rect::from_min_max(
-                vec2(edge_x, inner.top()),
-                vec2(fill_right, inner.bottom()),
-            ),
+            Rect::from_min_max(vec2(edge_x, inner.top()), vec2(fill_right, inner.bottom())),
             0.0,
             rgba(255, 255, 240, 210),
         );
@@ -1026,11 +1010,18 @@ fn draw_throw_indicator(
     let draw_bracket_bar = |r: Rect, top_col: Color, bot_col: Color| {
         fill_rect(r.expand(px * 0.75), 0.0, SPRITE_INK);
         fill_rect(r, 0.0, bot_col);
-        fill_rect(Rect::from_min_max(r.min(), vec2(r.max().x, r.top() + r.h * 0.55)), 0.0, top_col);
+        fill_rect(
+            Rect::from_min_max(r.min(), vec2(r.max().x, r.top() + r.h * 0.55)),
+            0.0,
+            top_col,
+        );
     };
     // Top cap, bottom cap, right vertical bar
     draw_bracket_bar(
-        Rect::from_min_max(cap_rect.min(), vec2(cap_rect.right(), cap_rect.top() + bracket_t)),
+        Rect::from_min_max(
+            cap_rect.min(),
+            vec2(cap_rect.right(), cap_rect.top() + bracket_t),
+        ),
         cap_hi,
         cap_lo,
     );
@@ -1130,13 +1121,25 @@ fn draw_throw_indicator(
         // Subtle ink drop shadow
         let shadow_off = Vec2::splat(px * 1.1);
         let shadow_col = rgba(18, 14, 26, 95);
-        fill_convex(&shaft_pts.iter().map(|p| *p + shadow_off).collect::<Vec<_>>(), shadow_col);
         fill_convex(
-            &head_left_wing.iter().map(|p| *p + shadow_off).collect::<Vec<_>>(),
+            &shaft_pts
+                .iter()
+                .map(|p| *p + shadow_off)
+                .collect::<Vec<_>>(),
             shadow_col,
         );
         fill_convex(
-            &head_right_wing.iter().map(|p| *p + shadow_off).collect::<Vec<_>>(),
+            &head_left_wing
+                .iter()
+                .map(|p| *p + shadow_off)
+                .collect::<Vec<_>>(),
+            shadow_col,
+        );
+        fill_convex(
+            &head_right_wing
+                .iter()
+                .map(|p| *p + shadow_off)
+                .collect::<Vec<_>>(),
             shadow_col,
         );
 
@@ -1174,8 +1177,16 @@ fn draw_throw_indicator(
                 } else {
                     rgba(255, 255, 240, 175)
                 };
-                line(c - back + hi_n * hw, c, Stroke::new((1.6 * s).max(1.0), tick_col));
-                line(c, c - back + lo_n * hw, Stroke::new((1.6 * s).max(1.0), tick_col));
+                line(
+                    c - back + hi_n * hw,
+                    c,
+                    Stroke::new((1.6 * s).max(1.0), tick_col),
+                );
+                line(
+                    c,
+                    c - back + lo_n * hw,
+                    Stroke::new((1.6 * s).max(1.0), tick_col),
+                );
             }
         }
 
@@ -1200,10 +1211,8 @@ fn draw_throw_indicator(
 /// video HR made them watch, and the question marks of Sales' inverted controls.
 fn draw_status_effects(fonts: &Fonts, f: &FighterState, above: Vec2, s: f32) {
     if let FighterStatus::ComplianceTraining { frames_left } = f.status {
-        let screen = Rect::from_center_size(
-            vec2(above.x, above.y - 34.0 * s),
-            vec2(78.0 * s, 44.0 * s),
-        );
+        let screen =
+            Rect::from_center_size(vec2(above.x, above.y - 34.0 * s), vec2(78.0 * s, 44.0 * s));
         fill_and_stroke_rect(
             screen,
             4.0,
@@ -1330,18 +1339,12 @@ fn draw_held_prop(
                 line(
                     trail_start,
                     trail_mid,
-                    Stroke::new(
-                        (5.0 * s).max(2.0),
-                        with_alpha(aura_col, 135),
-                    ),
+                    Stroke::new((5.0 * s).max(2.0), with_alpha(aura_col, 135)),
                 );
                 line(
                     trail_mid,
                     tip,
-                    Stroke::new(
-                        (6.5 * s).max(2.5),
-                        rgba(255, 255, 255, 200),
-                    ),
+                    Stroke::new((6.5 * s).max(2.5), rgba(255, 255, 255, 200)),
                 );
             }
 
@@ -1356,13 +1359,7 @@ fn draw_held_prop(
                     Some(rgba(255, 255, 255, 210)),
                 );
             } else {
-                draw_rotated_solid_quad(
-                    bat_center,
-                    quad_size,
-                    quad_angle,
-                    accent_col,
-                    Some(WHITE),
-                );
+                draw_rotated_solid_quad(bat_center, quad_size, quad_angle, accent_col, Some(WHITE));
             }
             fill_circle(grip, (4.5 * s).max(2.0), accent_col);
         }
@@ -1381,15 +1378,7 @@ fn draw_held_prop(
             );
             let angle = -dir * 0.10;
             if let Some((tex, uv)) = textures.sprite_for(prop.object_id) {
-                draw_rotated_uv_quad(
-                    tex,
-                    center,
-                    vec2(w, h),
-                    uv,
-                    angle,
-                    WHITE,
-                    Some(WHITE),
-                );
+                draw_rotated_uv_quad(tex, center, vec2(w, h), uv, angle, WHITE, Some(WHITE));
             } else {
                 draw_rotated_solid_quad(
                     center,
@@ -1407,11 +1396,7 @@ fn draw_held_prop(
     }
 }
 
-fn draw_projectile(
-    tf: &StageTransform,
-    proj: &Projectile,
-    textures: &StageTextures,
-) {
+fn draw_projectile(tf: &StageTransform, proj: &Projectile, textures: &StageTextures) {
     let center = tf.pt(proj.pos);
 
     match &proj.visual {
@@ -1436,24 +1421,13 @@ fn draw_projectile(
                         line(
                             p0,
                             p1,
-                            Stroke::new(
-                                (2.0 * tf.scale).max(1.2),
-                                rgba(150, 255, 215, 165),
-                            ),
+                            Stroke::new((2.0 * tf.scale).max(1.2), rgba(150, 255, 215, 165)),
                         );
                     }
                 }
             }
             if let Some((tex, uv)) = textures.sprite_for(*object_id) {
-                draw_rotated_uv_quad(
-                    tex,
-                    center,
-                    draw_size,
-                    uv,
-                    proj.rotation,
-                    WHITE,
-                    None,
-                );
+                draw_rotated_uv_quad(tex, center, draw_size, uv, proj.rotation, WHITE, None);
             } else {
                 draw_rotated_solid_quad(
                     center,
@@ -1481,36 +1455,20 @@ fn draw_particle(tf: &StageTransform, p: &dom_fighter_core::sim::Particle) {
     let sz = (p.size * s).max(2.5);
     let vel = vec2(p.vel.x, p.vel.y);
     let speed = vel.length();
-    let dir = if speed > 1.0 {
-        vel / speed
-    } else {
-        Vec2::X
-    };
+    let dir = if speed > 1.0 { vel / speed } else { Vec2::X };
     let nrm = vec2(-dir.y, dir.x);
 
     match p.kind {
         ParticleKind::Dust => draw_dust_puff(center, sz, px, age, life, dir, speed),
-        ParticleKind::HitSpark => {
-            draw_hit_spark(center, sz, px, age, life, dir, nrm, speed)
-        }
-        ParticleKind::BlockSpark => {
-            draw_block_spark(center, sz, px, age, life, dir, nrm, speed)
-        }
+        ParticleKind::HitSpark => draw_hit_spark(center, sz, px, age, life, dir, nrm, speed),
+        ParticleKind::BlockSpark => draw_block_spark(center, sz, px, age, life, dir, nrm, speed),
         ParticleKind::PropShard => draw_prop_shard(center, sz, px, age, life, vel),
     }
 }
 
 /// Stepped arcade pixel-art dust puff for jumps, landings, dashes, and ground impacts.
 #[allow(clippy::too_many_arguments)]
-fn draw_dust_puff(
-    center: Vec2,
-    sz: f32,
-    px: f32,
-    age: f32,
-    life: f32,
-    dir: Vec2,
-    speed: f32,
-) {
+fn draw_dust_puff(center: Vec2, sz: f32, px: f32, age: f32, life: f32, dir: Vec2, speed: f32) {
     // Expand quickly after spawn, then shrink away cleanly at the end of life.
     let scale_curve = if age < 0.3 {
         0.72 + (age / 0.3) * 0.58
@@ -1564,10 +1522,7 @@ fn draw_dust_puff(
         line(
             tail,
             tip,
-            Stroke::new(
-                (px * 1.6).max(1.2),
-                fade(rgb(246, 240, 228), alpha * 0.72),
-            ),
+            Stroke::new((px * 1.6).max(1.2), fade(rgb(246, 240, 228), alpha * 0.72)),
         );
     }
 }
@@ -1681,14 +1636,7 @@ fn draw_block_spark(
 }
 
 /// Tumbling inked pixel-art debris chip for broken DOM elements and pop-up ads.
-fn draw_prop_shard(
-    center: Vec2,
-    sz: f32,
-    px: f32,
-    age: f32,
-    life: f32,
-    vel: Vec2,
-) {
+fn draw_prop_shard(center: Vec2, sz: f32, px: f32, age: f32, life: f32, vel: Vec2) {
     let alpha = (life * 1.45).clamp(0.0, 1.0);
     let spin_dir = if vel.x >= 0.0 { 1.0 } else { -1.0 };
     let angle = age * 9.5 * spin_dir + (vel.y * 0.013);
@@ -1713,10 +1661,7 @@ fn draw_prop_shard(
     let (hi_col, lo_col) = if age < 0.22 {
         (WHITE, rgb(255, 224, 112))
     } else {
-        (
-            rgb(248, 246, 238),
-            rgb(166, 178, 204),
-        )
+        (rgb(248, 246, 238), rgb(166, 178, 204))
     };
 
     fill_convex(&shape(px * 0.85), fade(SPRITE_INK, alpha));
@@ -1742,11 +1687,7 @@ fn draw_prop_shard(
     }
 }
 
-fn draw_dom_fragment(
-    tf: &StageTransform,
-    frag: &DomFragment,
-    textures: &StageTextures,
-) {
+fn draw_dom_fragment(tf: &StageTransform, frag: &DomFragment, textures: &StageTextures) {
     let fade = (frag.ttl as f32 / 22.0).clamp(0.0, 1.0);
     let alpha = (255.0 * fade) as u8;
     if alpha == 0 {
@@ -1784,13 +1725,7 @@ fn draw_dom_fragment(
         );
     } else {
         let fallback_fill = rgba(195, 215, 240, (220.0 * fade) as u8);
-        draw_rotated_solid_quad(
-            center,
-            size,
-            frag.rotation,
-            fallback_fill,
-            Some(outline),
-        );
+        draw_rotated_solid_quad(center, size, frag.rotation, fallback_fill, Some(outline));
     }
 }
 
@@ -1987,10 +1922,7 @@ fn draw_health_bar(
         let w = rect.w * pct;
         if align_right_to_center {
             // Drain toward center (classic SF2 style!)
-            Rect::from_min_size(
-                vec2(rect.right() - w, rect.top()),
-                vec2(w, rect.h),
-            )
+            Rect::from_min_size(vec2(rect.right() - w, rect.top()), vec2(w, rect.h))
         } else {
             Rect::from_min_size(rect.min(), vec2(w, rect.h))
         }
@@ -2016,15 +1948,9 @@ fn draw_health_bar(
         format!("{stars}  {} :{role_prefix}", f.department.display_name())
     };
     let (label_pos, align) = if align_right_to_center {
-        (
-            vec2(rect.left(), rect.bottom() + 4.0 * s),
-            Align::LeftTop,
-        )
+        (vec2(rect.left(), rect.bottom() + 4.0 * s), Align::LeftTop)
     } else {
-        (
-            vec2(rect.right(), rect.bottom() + 4.0 * s),
-            Align::RightTop,
-        )
+        (vec2(rect.right(), rect.bottom() + 4.0 * s), Align::RightTop)
     };
 
     // Drop shadow behind HUD label so it's readable over bright white web pages!
@@ -2062,10 +1988,7 @@ fn draw_health_bar(
         Stroke::new(1.0, rgb(120, 130, 155)),
         Border::Outside,
     );
-    let fill = Rect::from_min_size(
-        gauge.min(),
-        vec2(gauge.w * progress, gauge.h),
-    );
+    let fill = Rect::from_min_size(gauge.min(), vec2(gauge.w * progress, gauge.h));
     let fill_col = if ready {
         rgb(255, 205, 70)
     } else {
@@ -2082,11 +2005,7 @@ fn draw_health_bar(
         gauge.center(),
         Align::Center,
         mono((8.5 * s).max(7.5)),
-        if ready {
-            rgb(40, 28, 8)
-        } else {
-            WHITE
-        },
+        if ready { rgb(40, 28, 8) } else { WHITE },
     );
 }
 

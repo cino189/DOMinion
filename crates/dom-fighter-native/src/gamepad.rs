@@ -14,7 +14,7 @@
 //! Menus: stick / D-pad to move, A or Start to confirm, B or Back to go back.
 
 use crate::menu::MenuInput;
-use dom_fighter_core::{RawInput, MAX_PLAYERS};
+use dom_fighter_core::{MAX_PLAYERS, RawInput};
 use gilrs::{Axis, Button, EventType, GamepadId, Gilrs};
 
 const STICK_THRESHOLD: f32 = 0.5;

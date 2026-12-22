@@ -10,7 +10,7 @@ use crate::config::ObjectRole;
 use crate::fighter::{FighterState, FighterStatus};
 use crate::manifest::StageManifest;
 use crate::math::{Rect, Vec2};
-use crate::sim::{RuntimeArenaObject, GRAVITY};
+use crate::sim::{GRAVITY, RuntimeArenaObject};
 use box2d_rust::body::{
     body_apply_angular_impulse, body_apply_linear_impulse_to_center, body_get_angular_velocity,
     body_get_linear_velocity, body_get_mass, body_get_position, body_get_rotation, body_is_valid,
@@ -21,16 +21,16 @@ use box2d_rust::collision::Capsule;
 use box2d_rust::geometry::{make_box, make_offset_box};
 use box2d_rust::id::{BodyId, ShapeId};
 use box2d_rust::math_functions::{
-    make_rot, rot_get_angle, to_pos, to_vec2, Vec2 as B2Vec2, WorldTransform, ROT_IDENTITY,
+    ROT_IDENTITY, Vec2 as B2Vec2, WorldTransform, make_rot, rot_get_angle, to_pos, to_vec2,
 };
 use box2d_rust::recording::{create_world_from_snapshot, world_snapshot};
 use box2d_rust::shape::{
     create_capsule_shape, create_polygon_shape, shape_get_user_data, shape_is_valid,
 };
 use box2d_rust::types::{
-    default_body_def, default_explosion_def, default_shape_def, default_world_def, BodyType, Filter,
+    BodyType, Filter, default_body_def, default_explosion_def, default_shape_def, default_world_def,
 };
-use box2d_rust::world::{world_explode, world_get_contact_events, world_step, World};
+use box2d_rust::world::{World, world_explode, world_get_contact_events, world_step};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Logical arena pixels per Box2D meter (e.g. `1280x720 px` -> `20.0 x 11.25 m`).
@@ -187,17 +187,20 @@ impl DomPhysicsWorld {
         let mut world = World::new(&world_def);
 
         // 1. Static arena enclosure (floor, side walls, top ceiling)
-        Self::build_arena_boundaries(&mut world, manifest.viewport_width, manifest.viewport_height, floor_y);
+        Self::build_arena_boundaries(
+            &mut world,
+            manifest.viewport_width,
+            manifest.viewport_height,
+            floor_y,
+        );
 
         // 2. Static DOM platforms & destructible HazardProp tables
         let mut static_object_bodies = BTreeMap::new();
         for obj in objects {
             if obj.intact && !obj.dislodged && !obj.locked_in_parent && obj.data.physics.solid {
-                if let Some(bid) = Self::create_static_dom_body(
-                    &mut world,
-                    obj,
-                    manifest.viewport_width,
-                ) {
+                if let Some(bid) =
+                    Self::create_static_dom_body(&mut world, obj, manifest.viewport_width)
+                {
                     static_object_bodies.insert(obj.data.id, bid);
                 }
             }
@@ -625,12 +628,7 @@ impl DomPhysicsWorld {
 
     /// Triggers a geometric Box2D radial explosion (`world_explode`) + upward shockwave lift
     /// on all dynamic fragments and dislodged DOM props in range.
-    pub fn apply_radial_blast(
-        &mut self,
-        center_px: Vec2,
-        radius_px: f32,
-        impulse_per_meter: f32,
-    ) {
+    pub fn apply_radial_blast(&mut self, center_px: Vec2, radius_px: f32, impulse_per_meter: f32) {
         let mut exp = default_explosion_def();
         exp.mask_bits = CAT_LOOSE_PROP | CAT_FRAGMENT;
         exp.position = to_pos(px_to_b2(center_px));
@@ -766,13 +764,7 @@ impl DomPhysicsWorld {
             }
 
             // Guarantee thrown props register touch against floor/tables even at low grazing angles
-            Self::record_thrown_pair(
-                &mut out,
-                tag_a,
-                tag_b,
-                None,
-                95.0,
-            );
+            Self::record_thrown_pair(&mut out, tag_a, tag_b, None, 95.0);
 
             match (tag_a, tag_b) {
                 (ShapeTag::LooseProp(oid), ShapeTag::Fighter(slot))
@@ -814,8 +806,7 @@ impl DomPhysicsWorld {
                 }
                 (ShapeTag::LooseProp(oid), ShapeTag::Fighter(slot))
                 | (ShapeTag::Fighter(slot), ShapeTag::LooseProp(oid)) => {
-                    out.loose_fighter_impacts
-                        .push((oid, slot, pt_px, speed_px));
+                    out.loose_fighter_impacts.push((oid, slot, pt_px, speed_px));
                 }
                 _ => {}
             }

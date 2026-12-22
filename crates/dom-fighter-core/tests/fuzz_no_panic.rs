@@ -75,7 +75,13 @@ fn random_input_soak_never_panics() {
         // Cycle through 2, 3 and 4 player matches.
         let players = 2 + (seed % 3) as usize;
         let roster: Vec<Department> = (0..players)
-            .map(|i| if i < 2 { [d0, d1][i] } else { depts[(seed as usize + i) % depts.len()] })
+            .map(|i| {
+                if i < 2 {
+                    [d0, d1][i]
+                } else {
+                    depts[(seed as usize + i) % depts.len()]
+                }
+            })
             .collect();
         let mut state = MatchState::with_players(demo_manifest(), &roster, false);
         for t in 0..ticks {
@@ -83,7 +89,9 @@ fn random_input_soak_never_panics() {
                 state.restart_with_players(&roster);
             }
             let inputs: Vec<RawInput> = roster.iter().map(|_| rng.input()).collect();
-            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| state.tick_players(&inputs)));
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                state.tick_players(&inputs)
+            }));
             if res.is_err() {
                 panic!("panic at seed {seed} tick {t} ({roster:?})");
             }
@@ -95,7 +103,9 @@ fn random_input_soak_never_panics() {
                 .count() as u32;
         }
     }
-    eprintln!("soak: {seeds} seeds x {ticks} ticks, {grabs} grab presses, {held} fighter-ticks holding a prop");
+    eprintln!(
+        "soak: {seeds} seeds x {ticks} ticks, {grabs} grab presses, {held} fighter-ticks holding a prop"
+    );
     assert!(
         held > 0,
         "soak never picked anything up; inputs are not exercising grabs"

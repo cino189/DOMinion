@@ -1,7 +1,7 @@
 use crate::config::ObjectRole;
 use crate::fighter::{
-    throw_power_for_frames, Department, FighterState, FighterStatus, HeldPropKind,
-    CARRY_MIN_FRAMES, MAX_THROW_CHARGE_FRAMES,
+    CARRY_MIN_FRAMES, Department, FighterState, FighterStatus, HeldPropKind,
+    MAX_THROW_CHARGE_FRAMES, throw_power_for_frames,
 };
 use crate::input::RawInput;
 use crate::math::XorShift32;
@@ -209,9 +209,9 @@ impl AiController {
 
         // Covered in Marketing pop-ups: punch the one stuck over us out of the way.
         let swing_reach = me.body_rect().expand(40.0);
-        let covered = popups.iter().any(|p| {
-            p.owner != me.slot && p.target == me.slot && p.rect().intersects(swing_reach)
-        });
+        let covered = popups
+            .iter()
+            .any(|p| p.owner != me.slot && p.target == me.slot && p.rect().intersects(swing_reach));
         if covered && dist_x > 110.0 && me.can_act() && roll < 0.35 {
             input.left = false;
             input.right = false;
@@ -278,7 +278,11 @@ impl AiController {
             }
             Department::Sales => {
                 // Quick Question from mid range, then fight a confused opponent.
-                if special_ok && opp.confused_frames == 0 && opp_open && dist_x < 360.0 && roll < 0.3
+                if special_ok
+                    && opp.confused_frames == 0
+                    && opp_open
+                    && dist_x < 360.0
+                    && roll < 0.3
                 {
                     input.special = true;
                 } else if dist_x < 94.0 {
@@ -305,7 +309,13 @@ impl AiController {
             Department::Marketing => {
                 // Limited Time Offer from range, then pressure while they can't see.
                 let already_up = popups.iter().any(|p| p.owner == me.slot);
-                if special_ok && opp_open && !already_up && dist_x > 140.0 && dist_x < 520.0 && roll < 0.3 {
+                if special_ok
+                    && opp_open
+                    && !already_up
+                    && dist_x > 140.0
+                    && dist_x < 520.0
+                    && roll < 0.3
+                {
                     input.special = true;
                 } else if dist_x < 96.0 {
                     if roll < 0.62 {
