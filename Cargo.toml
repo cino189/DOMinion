@@ -5,7 +5,11 @@ members = [
     "crates/dom-fighter-capture",
     "crates/dom-fighter-native",
 ]
-default-members = ["crates/dom-fighter-native"]
+default-members = [
+    "crates/dom-fighter-core",
+    "crates/dom-fighter-capture",
+    "crates/dom-fighter-native",
+]
 
 [workspace.package]
 version = "0.1.0"

@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Native 2D runner and unified CLI for DOM Fighter"
+# Every crate is a default workspace member; this keeps plain `cargo run` launching the game.
+default-run = "dom-fighter"
 
 [[bin]]
 name = "dom-fighter"
