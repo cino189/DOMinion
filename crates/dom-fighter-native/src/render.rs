@@ -349,26 +349,7 @@ pub fn draw_match(
 
     // 6. Particles & Callouts
     for p in &state.particles {
-        let alpha_scale = p.ttl as f32 / p.max_ttl.max(1) as f32;
-        let [r, g, b, a] = p.color_rgba;
-        let col = Color32::from_rgba_unmultiplied(r, g, b, (a as f32 * alpha_scale) as u8);
-        let center = tf.pt(p.pos);
-        let sz = (p.size * tf.scale).max(2.0);
-        match p.kind {
-            ParticleKind::Dust => {
-                painter.circle_filled(center, sz * 0.6, col);
-            }
-            ParticleKind::PropShard => {
-                painter.rect_filled(
-                    Rect::from_center_size(center, Vec2::new(sz, sz * 0.7)),
-                    CornerRadius::same(1),
-                    col,
-                );
-            }
-            ParticleKind::HitSpark | ParticleKind::BlockSpark => {
-                painter.circle_filled(center, sz * 0.55, col);
-            }
-        }
+        draw_particle(painter, &tf, p);
     }
 
     for c in &state.callouts {
@@ -376,13 +357,22 @@ pub fn draw_match(
         let alpha = ((c.ttl as f32 / 20.0).clamp(0.0, 1.0) * 255.0) as u8;
         let pos = tf.pt(c.pos);
         let font = FontId::new((18.0 * tf.scale).clamp(13.0, 28.0), FontFamily::Monospace);
-        painter.text(
-            pos + Vec2::new(2.0, 2.0),
-            Align2::CENTER_CENTER,
-            &c.text,
-            font.clone(),
-            Color32::from_black_alpha(alpha),
+        let ink = Color32::from_rgba_unmultiplied(
+            SPRITE_INK.r(),
+            SPRITE_INK.g(),
+            SPRITE_INK.b(),
+            alpha,
         );
+        let off = (1.8 * tf.scale).max(1.2);
+        for d in [
+            Vec2::new(-off, 0.0),
+            Vec2::new(off, 0.0),
+            Vec2::new(0.0, -off),
+            Vec2::new(0.0, off),
+            Vec2::new(off, off),
+        ] {
+            painter.text(pos + d, Align2::CENTER_CENTER, &c.text, font.clone(), ink);
+        }
         painter.text(
             pos,
             Align2::CENTER_CENTER,
@@ -1617,6 +1607,331 @@ fn draw_projectile(
     }
 }
 
+fn draw_particle(painter: &Painter, tf: &StageTransform, p: &dom_fighter_core::sim::Particle) {
+    let max_ttl = p.max_ttl.max(1) as f32;
+    let life = (p.ttl as f32 / max_ttl).clamp(0.0, 1.0);
+    let age = 1.0 - life;
+    let s = tf.scale;
+    let px = (1.3 * s).max(1.0);
+    let center = tf.pt(p.pos);
+    let sz = (p.size * s).max(2.5);
+    let vel = Vec2::new(p.vel.x, p.vel.y);
+    let speed = vel.length();
+    let dir = if speed > 1.0 {
+        vel / speed
+    } else {
+        Vec2::X
+    };
+    let nrm = Vec2::new(-dir.y, dir.x);
+
+    match p.kind {
+        ParticleKind::Dust => draw_dust_puff(painter, center, sz, px, age, life, dir, speed),
+        ParticleKind::HitSpark => {
+            draw_hit_spark(painter, center, sz, px, age, life, dir, nrm, speed)
+        }
+        ParticleKind::BlockSpark => {
+            draw_block_spark(painter, center, sz, px, age, life, dir, nrm, speed)
+        }
+        ParticleKind::PropShard => draw_prop_shard(painter, center, sz, px, age, life, vel),
+    }
+}
+
+fn with_alpha(c: Color32, alpha: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(
+        c.r(),
+        c.g(),
+        c.b(),
+        (c.a() as f32 * alpha.clamp(0.0, 1.0)) as u8,
+    )
+}
+
+/// Stepped arcade pixel-art dust puff for jumps, landings, dashes, and ground impacts.
+#[allow(clippy::too_many_arguments)]
+fn draw_dust_puff(
+    painter: &Painter,
+    center: Pos2,
+    sz: f32,
+    px: f32,
+    age: f32,
+    life: f32,
+    dir: Vec2,
+    speed: f32,
+) {
+    // Expand quickly after spawn, then shrink away cleanly at the end of life.
+    let scale_curve = if age < 0.3 {
+        0.72 + (age / 0.3) * 0.58
+    } else {
+        1.30 * (life / 0.7).clamp(0.18, 1.0)
+    };
+    let r = (sz * 0.85 * scale_curve).max(2.0);
+    let alpha = (life * 1.45).clamp(0.0, 1.0);
+
+    // Subtle stepped octagonal puff polygon.
+    let puff_poly = |rad: f32| -> Vec<Pos2> {
+        let n = rad * 0.42;
+        vec![
+            center + Vec2::new(-rad + n, -rad * 0.82),
+            center + Vec2::new(rad - n, -rad * 0.82),
+            center + Vec2::new(rad, -rad * 0.82 + n),
+            center + Vec2::new(rad, rad * 0.72 - n),
+            center + Vec2::new(rad - n, rad * 0.72),
+            center + Vec2::new(-rad + n, rad * 0.72),
+            center + Vec2::new(-rad, rad * 0.72 - n),
+            center + Vec2::new(-rad, -rad * 0.82 + n),
+        ]
+    };
+
+    // Ink silhouette + 2-tone cel shading (warm cream top, cool slate bottom).
+    painter.add(egui::Shape::convex_polygon(
+        puff_poly(r + px * 0.75),
+        with_alpha(SPRITE_INK, alpha * 0.78),
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        puff_poly(r),
+        with_alpha(Color32::from_rgb(176, 180, 200), alpha * 0.92),
+        Stroke::NONE,
+    ));
+    // Lower shadow lip
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(center.x - r * 0.65, center.y + r * 0.16),
+            Pos2::new(center.x + r * 0.65, center.y + r * 0.56),
+        ),
+        CornerRadius::ZERO,
+        with_alpha(Color32::from_rgb(122, 126, 152), alpha * 0.82),
+    );
+    // Warm cream top highlight cap
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(center.x - r * 0.62, center.y - r * 0.68),
+            Pos2::new(center.x + r * 0.55, center.y - r * 0.08),
+        ),
+        CornerRadius::ZERO,
+        with_alpha(Color32::from_rgb(246, 240, 228), alpha * 0.92),
+    );
+
+    // Quick horizontal motion tick for fast takeoff/landing/dash puffs.
+    if speed > 35.0 && age < 0.5 {
+        let tail = center - dir * (r + px * 1.4);
+        let tip = tail - dir * (r * 0.95);
+        painter.line_segment(
+            [tail, tip],
+            Stroke::new(
+                (px * 1.6).max(1.2),
+                with_alpha(Color32::from_rgb(246, 240, 228), alpha * 0.72),
+            ),
+        );
+    }
+}
+
+/// Inked velocity-aligned arcade diamond spike for melee and projectile hits.
+#[allow(clippy::too_many_arguments)]
+fn draw_hit_spark(
+    painter: &Painter,
+    center: Pos2,
+    sz: f32,
+    px: f32,
+    age: f32,
+    life: f32,
+    dir: Vec2,
+    nrm: Vec2,
+    speed: f32,
+) {
+    let alpha = (life * 1.6).clamp(0.0, 1.0);
+    let stretch = (1.5 + (speed / 240.0).min(1.6)) * (0.55 + life * 0.65);
+    let len = (sz * stretch * 1.1).max(4.0);
+    let hw = (sz * 0.42 * (0.45 + life * 0.65)).max(1.5);
+
+    let outer = vec![
+        center + dir * (len + px),
+        center + nrm * (hw + px),
+        center - dir * (len * 0.62 + px),
+        center - nrm * (hw + px),
+    ];
+    let inner = vec![
+        center + dir * len,
+        center + nrm * hw,
+        center - dir * (len * 0.62),
+        center - nrm * hw,
+    ];
+    let core = vec![
+        center + dir * (len * 0.68),
+        center + nrm * (hw * 0.48),
+        center - dir * (len * 0.35),
+        center - nrm * (hw * 0.48),
+    ];
+
+    let rim_col = if age < 0.32 {
+        Color32::from_rgb(255, 220, 72)
+    } else if age < 0.68 {
+        Color32::from_rgb(255, 142, 38)
+    } else {
+        Color32::from_rgb(218, 64, 34)
+    };
+    let core_col = if age < 0.42 {
+        Color32::WHITE
+    } else {
+        Color32::from_rgb(255, 236, 128)
+    };
+
+    painter.add(egui::Shape::convex_polygon(
+        outer,
+        with_alpha(SPRITE_INK, alpha),
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        inner,
+        with_alpha(rim_col, alpha),
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        core,
+        with_alpha(core_col, alpha),
+        Stroke::NONE,
+    ));
+
+    // Crisp 4-point pixel flash on fresh impacts for extra arcade punch.
+    if age < 0.28 {
+        draw_pixel_sparkle(painter, center, sz * 1.15 * (1.0 - age), px * 0.85, rim_col);
+    }
+}
+
+/// Inked electric cyan-white guard shard for blocked hits.
+#[allow(clippy::too_many_arguments)]
+fn draw_block_spark(
+    painter: &Painter,
+    center: Pos2,
+    sz: f32,
+    px: f32,
+    age: f32,
+    life: f32,
+    dir: Vec2,
+    nrm: Vec2,
+    speed: f32,
+) {
+    let alpha = (life * 1.5).clamp(0.0, 1.0);
+    let stretch = (1.15 + (speed / 260.0).min(1.1)) * (0.55 + life * 0.55);
+    let len = (sz * stretch * 0.95).max(3.5);
+    let hw = (sz * 0.58 * (0.5 + life * 0.55)).max(1.8);
+
+    let outer = vec![
+        center + dir * (len + px),
+        center + nrm * (hw + px),
+        center - dir * (len * 0.55 + px),
+        center - nrm * (hw + px),
+    ];
+    let inner = vec![
+        center + dir * len,
+        center + nrm * hw,
+        center - dir * (len * 0.55),
+        center - nrm * hw,
+    ];
+    let core = vec![
+        center + dir * (len * 0.62),
+        center + nrm * (hw * 0.48),
+        center - dir * (len * 0.28),
+        center - nrm * (hw * 0.48),
+    ];
+    let rim_col = if age < 0.4 {
+        Color32::from_rgb(108, 234, 255)
+    } else {
+        Color32::from_rgb(44, 152, 236)
+    };
+
+    painter.add(egui::Shape::convex_polygon(
+        outer,
+        with_alpha(SPRITE_INK, alpha),
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        inner,
+        with_alpha(rim_col, alpha),
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        core,
+        with_alpha(Color32::WHITE, alpha),
+        Stroke::NONE,
+    ));
+    if age < 0.25 {
+        draw_pixel_sparkle(painter, center, sz * 0.95 * (1.0 - age), px * 0.78, rim_col);
+    }
+}
+
+/// Tumbling inked pixel-art debris chip for broken DOM elements and pop-up ads.
+fn draw_prop_shard(
+    painter: &Painter,
+    center: Pos2,
+    sz: f32,
+    px: f32,
+    age: f32,
+    life: f32,
+    vel: Vec2,
+) {
+    let alpha = (life * 1.45).clamp(0.0, 1.0);
+    let spin_dir = if vel.x >= 0.0 { 1.0 } else { -1.0 };
+    let angle = age * 9.5 * spin_dir + (vel.y * 0.013);
+    let (sin_a, cos_a) = angle.sin_cos();
+    let rot = |dx: f32, dy: f32| -> Pos2 {
+        Pos2::new(
+            center.x + dx * cos_a - dy * sin_a,
+            center.y + dx * sin_a + dy * cos_a,
+        )
+    };
+    let w = sz * 0.82;
+    let h = sz * 0.56;
+    let shape = |pad: f32| -> Vec<Pos2> {
+        vec![
+            rot(-w - pad, -h * 0.35 - pad * 0.5),
+            rot(w * 0.75 + pad, -h - pad),
+            rot(w + pad, h * 0.45 + pad * 0.5),
+            rot(-w * 0.55 - pad, h + pad),
+        ]
+    };
+
+    let (hi_col, lo_col) = if age < 0.22 {
+        (Color32::WHITE, Color32::from_rgb(255, 224, 112))
+    } else {
+        (
+            Color32::from_rgb(248, 246, 238),
+            Color32::from_rgb(166, 178, 204),
+        )
+    };
+
+    painter.add(egui::Shape::convex_polygon(
+        shape(px * 0.85),
+        with_alpha(SPRITE_INK, alpha),
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        shape(0.0),
+        with_alpha(lo_col, alpha),
+        Stroke::NONE,
+    ));
+    // Crisp bright top-left bevel face matching the cel-shaded sprite style.
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            rot(-w, -h * 0.35),
+            rot(w * 0.75, -h),
+            rot(w * 0.15, h * 0.10),
+            rot(-w * 0.55, h * 0.20),
+        ],
+        with_alpha(hi_col, alpha),
+        Stroke::NONE,
+    ));
+
+    if age < 0.24 {
+        draw_pixel_sparkle(
+            painter,
+            center,
+            sz * 0.9 * (1.0 - age * 2.0).max(0.25),
+            px * 0.75,
+            Color32::from_rgb(255, 224, 96),
+        );
+    }
+}
+
 fn draw_dom_fragment(
     painter: &Painter,
     tf: &StageTransform,
@@ -1628,13 +1943,24 @@ fn draw_dom_fragment(
     if alpha == 0 {
         return;
     }
+    let age_frames = frag.max_ttl.saturating_sub(frag.ttl);
     let center = tf.pt(frag.pos);
     let size = Vec2::new(
         (frag.size.x * tf.scale).max(4.0),
         (frag.size.y * tf.scale).max(4.0),
     );
     let tint = Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
-    let rim = Color32::from_rgba_unmultiplied(210, 238, 255, (145.0 * fade) as u8);
+    let outline = if age_frames < 12 {
+        // Brief bright gold-white fracture flash right when the element shatters.
+        Color32::from_rgba_unmultiplied(255, 232, 128, (235.0 * fade) as u8)
+    } else {
+        Color32::from_rgba_unmultiplied(
+            SPRITE_INK.r(),
+            SPRITE_INK.g(),
+            SPRITE_INK.b(),
+            (225.0 * fade) as u8,
+        )
+    };
 
     if let Some((tex_id, base_uv)) = textures.sprite_for(frag.object_id) {
         let composed_uv = CoreRect::new(
@@ -1651,7 +1977,7 @@ fn draw_dom_fragment(
             composed_uv,
             frag.rotation,
             tint,
-            Some(rim),
+            Some(outline),
         );
     } else {
         let fallback_fill = Color32::from_rgba_unmultiplied(195, 215, 240, (220.0 * fade) as u8);
@@ -1661,7 +1987,7 @@ fn draw_dom_fragment(
             size,
             frag.rotation,
             fallback_fill,
-            Some(rim),
+            Some(outline),
         );
     }
 }
